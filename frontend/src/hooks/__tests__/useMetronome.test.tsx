@@ -51,6 +51,19 @@ describe('metronome', () => {
     expect(result.current.bpm).toBe(90);
   });
 
+  it('the song page keeps its own rules: it always clicks, at the standard volume, whatever the setlist settings', () => {
+    localStorage.setItem('cv_metronome', JSON.stringify({ sound: false, volume: 0 }));
+    const setlist = renderHook(() => useMetronome(100));
+    act(() => setlist.result.current.start());
+    expect(FakeAudioContext.clicks).toHaveLength(0); // setlist: silent (light only)
+    act(() => setlist.result.current.stop());
+    setlist.unmount();
+    const songPage = renderHook(() => useMetronome(100, 4, undefined, { alwaysSound: true }));
+    act(() => songPage.result.current.start());
+    expect(FakeAudioContext.clicks.length).toBeGreaterThan(0);
+    act(() => songPage.result.current.stop());
+  });
+
   it('keeps going at the new tempo when the leader changes it; a new song stops it', () => {
     const { result, rerender } = renderHook(({ bpm, song }) => useMetronome(bpm, 4, song), { initialProps: { bpm: 90, song: 1 } });
     act(() => result.current.start());

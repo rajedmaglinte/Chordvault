@@ -27,7 +27,8 @@ const SCHEDULE_AHEAD_S = 0.12;
  * even when the page is busy. Tempo and beats per bar come from the song (or its setlist entry);
  * only sound and volume are personal settings. `beat` (0-based, -1 when stopped) drives the light.
  */
-export function useMetronome(songBpm: number | null | undefined, beatsPerBar: number | null | undefined = 4, songKey?: string | number) {
+export function useMetronome(songBpm: number | null | undefined, beatsPerBar: number | null | undefined = 4, songKey?: string | number,
+  { alwaysSound = false }: { alwaysSound?: boolean } = {}) {
   const beats = beatsPerBar && beatsPerBar > 1 ? beatsPerBar : 4;
   const [bpm, setBpmState] = useState(() => clampBpm(songBpm || 80));
   const [running, setRunning] = useState(false);
@@ -47,6 +48,10 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
   const beatRef = useRef(0);
   const bpmRef = useRef(bpm);
   const settingsRef = useRef(settings);
+  // Outside a setlist (the song page) the metronome keeps its own rules: it always clicks when
+  // started, at the standard volume; the setlist's sound choice and volume do not apply.
+  const alwaysSoundRef = useRef(alwaysSound);
+  useEffect(() => { alwaysSoundRef.current = alwaysSound; }, [alwaysSound]);
   const beatsRef = useRef(beats);
   useEffect(() => { beatsRef.current = beats; }, [beats]);
   const visualTimers = useRef<number[]>([]);
@@ -58,7 +63,9 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
   }, [settings]);
 
   const click = useCallback((ctx: AudioContext, time: number, accent: boolean) => {
-    const { sound, volume } = settingsRef.current;
+    const own = alwaysSoundRef.current;
+    const sound = own || settingsRef.current.sound;
+    const volume = own ? DEFAULTS.volume : settingsRef.current.volume;
     if (!sound || volume <= 0) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();

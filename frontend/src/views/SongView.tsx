@@ -86,7 +86,8 @@ export function SongView({ songId, navigate }: SongViewProps) {
   const content = song?.content || '';
   const chord = useChordRenderer(content);
   const layout = usePlaybackLayout();
-  const metronome = useMetronome(song?.bpm);
+  // Started by hand here, so it always clicks (the setlist's "Sound on this phone" choice does not apply).
+  const metronome = useMetronome(song?.bpm, 4, undefined, { alwaysSound: true });
   const songSections = useSongSections(chord.renderedHtml);
   const showSections = layout !== 'desktop' && songSections.sections.length > 1;
   const { setTargetKey: resetChordKey, setNashville: resetChordNashville } = chord;

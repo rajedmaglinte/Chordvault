@@ -90,7 +90,7 @@ export function SettingsPanel({
         {soundMode === 'pad' && padPhoneSpeaker !== undefined && onPadPhoneSpeakerChange && (
           <Switch labelPosition="left" checked={padPhoneSpeaker} onChange={(e) => onPadPhoneSpeakerChange(e.currentTarget.checked)} styles={switchStyles}
             label="Pad on the phone speaker"
-            description="On: a soft higher layer so a phone speaker can play the pad. Off with headphones or a speaker, for the pure low sound." />
+            description="Phone speakers cannot play the pad's low notes. On: adds a soft higher layer so they can. Leave off for the main speakers or headphones." />
         )}
         {soundMode === 'pad' && padTone && onPadToneChange && (
           <PadToneControls tone={padTone} onChange={onPadToneChange} onReset={onPadToneReset} />

@@ -62,7 +62,7 @@ export function toneParams(t: PadTone) {
 
 interface Settings { on: boolean; volume: number; tone: PadTone; phoneSpeaker: boolean }
 const STORAGE_KEY = 'cv_pad';
-const DEFAULTS: Settings = { on: false, volume: 0.5, tone: DEFAULT_TONE, phoneSpeaker: true };
+const DEFAULTS: Settings = { on: false, volume: 0.5, tone: DEFAULT_TONE, phoneSpeaker: false };
 const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d);
 function loadSettings(): Settings {
   try {
