@@ -15,7 +15,10 @@ function BeatLight({ m, size = 10 }: { m: Metronome; size?: number }) {
 
 /** While following live: whether this phone plays the leader's metronome. */
 export interface FollowMetronome {
+  /** Sound on for this phone (on by default). */
   on: boolean;
+  /** The phone allows sound yet (some only after a tap on the page). */
+  audioReady?: boolean;
   /** The leader's metronome is running now. */
   leaderPlaying: boolean;
   onToggle: () => void;
@@ -30,15 +33,16 @@ export function MetronomeControl({ m, size = 'input-md', follow }: { m: Metronom
   if (!m.supported) return null;
   const height = size === 'input-md' ? 42 : 36;
   if (follow) {
-    const label = !follow.on
-      ? `Hear the leader's metronome${follow.leaderPlaying ? ' (playing now)' : ''}`
-      : follow.leaderPlaying ? `Leader's metronome, ${m.bpm} bpm. Tap to turn off on this phone` : "Leader's metronome is on for this phone; waiting for the leader. Tap to turn off";
+    const needsTap = follow.on && follow.audioReady === false;
+    const label = needsTap ? "Tap to hear the leader's metronome"
+      : !follow.on ? `Leader's metronome is off on this phone${follow.leaderPlaying ? ' (playing now)' : ''}. Tap to turn on`
+        : follow.leaderPlaying ? `Leader's metronome, ${m.bpm} bpm. Tap to turn off on this phone` : "Leader's metronome is on for this phone; waiting for the leader. Tap to turn off";
     return (
-      <UnstyledButton className={`metro-button${m.running ? ' running' : ''}${!follow.on && follow.leaderPlaying ? ' attention' : ''}`}
-        aria-label={label} title={label} aria-pressed={follow.on} onClick={follow.onToggle} style={{ height }} data-no-swipe>
-        {follow.on ? <IconMetronome size={20} aria-hidden /> : <IconVolumeOff size={20} aria-hidden />}
+      <UnstyledButton className={`metro-button${m.running ? ' running' : ''}${(!follow.on || needsTap) && follow.leaderPlaying ? ' attention' : ''}`}
+        aria-label={label} title={label} aria-pressed={follow.on && !needsTap} onClick={follow.onToggle} style={{ height }} data-no-swipe>
+        {follow.on && !needsTap ? <IconMetronome size={20} aria-hidden /> : <IconVolumeOff size={20} aria-hidden />}
         <span className="metro-tag">Leader</span>
-        {follow.on && m.running && <span className="metro-bpm">{m.bpm}</span>}
+        {m.running && <span className="metro-bpm">{m.bpm}</span>}
         <BeatLight m={m} />
       </UnstyledButton>
     );

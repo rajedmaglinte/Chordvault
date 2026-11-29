@@ -87,9 +87,25 @@ export function useSetlistPlayer({
     changed.forEach(([id, key]) => markSaved(id, key));
   }, [setSetlist, markSaved]);
 
+  /** Tempos the leader set (entry id -> bpm and beats), applied to any song in the setlist. */
+  const applyTempos = useCallback((tempos: Record<string, { bpm: number | null; beats: number | null }>) => {
+    if (!Object.keys(tempos).length) return;
+    setSetlist((prev) => {
+      if (!prev) return prev;
+      let touched = false;
+      const entries = prev.entries.map((e) => {
+        const t = tempos[String(e.entry_id)];
+        if (!t || ((e.metronome_bpm ?? null) === t.bpm && (e.metronome_beats ?? null) === t.beats)) return e;
+        touched = true;
+        return { ...e, metronome_bpm: t.bpm, metronome_beats: t.beats };
+      });
+      return touched ? { ...prev, entries } : prev;
+    });
+  }, [setSetlist]);
+
   const exit = useCallback(() => {
     if (setlist) { navigate('setlist-edit', { id: String(setlist.id) }); }
   }, [setlist, navigate]);
 
-  return { loadError, setlist, entry, index, total, goTo, prev, next, exit, updateEntry, applyKeys, isModified, saveOnline, saveLocal };
+  return { loadError, setlist, entry, index, total, goTo, prev, next, exit, updateEntry, applyKeys, applyTempos, isModified, saveOnline, saveLocal };
 }

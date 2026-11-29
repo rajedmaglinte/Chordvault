@@ -22,4 +22,17 @@ describe('song settings sheet: key', () => {
     expect(screen.queryByRole('group', { name: 'Transpose key' })).toBeNull();
     expect(screen.getByText(/Key D, set by the leader/)).toBeInTheDocument();
   });
+
+  it('the leader sets the tempo and beats for everyone; the team only sees it', () => {
+    const onChange = vi.fn();
+    const { unmount } = render(<TestWrapper><SongControlsPanel toolbar={toolbar({ leaderKey: true, tempo: { bpm: 90, beats: 4, onChange } })} /></TestWrapper>);
+    fireEvent.click(screen.getByRole('button', { name: 'Faster' }));
+    expect(onChange).toHaveBeenLastCalledWith(91, 4);
+    fireEvent.change(screen.getByLabelText('Beats per bar'), { target: { value: '3' } });
+    expect(onChange).toHaveBeenLastCalledWith(90, 3);
+    unmount();
+    render(<TestWrapper><SongControlsPanel toolbar={toolbar({ tempo: { bpm: 90, beats: 4 } })} /></TestWrapper>);
+    expect(screen.queryByRole('button', { name: 'Faster' })).toBeNull();
+    expect(screen.getByText(/Metronome/, { selector: 'p' })).toHaveTextContent('Metronome 90 bpm · 4/4, set by the leader');
+  });
 });

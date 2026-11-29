@@ -26,6 +26,8 @@ export interface ToolbarProps {
   canReset?: boolean;
   /** The viewer leads this setlist: a key change goes to everyone and is saved. */
   leaderKey?: boolean;
+  /** This song's metronome tempo; `onChange` only for the leader (it goes to everyone and is saved). */
+  tempo?: { bpm: number; beats: number; onChange?: (bpm: number | null, beats: number | null) => void };
 }
 
 export function Toolbar({ dense, ...props }: ToolbarProps & { dense?: boolean }) {

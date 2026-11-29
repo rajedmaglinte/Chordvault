@@ -1,4 +1,6 @@
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { ActionIcon, Button, Group, NativeSelect, Stack, Text } from '@mantine/core';
+import { IconMinus, IconPlus } from '@tabler/icons-react';
+import { clampBpm } from '../hooks/useMetronome';
 import { IconRestore } from '@tabler/icons-react';
 import type { ToolbarProps } from './Toolbar';
 import { KeyPicker } from './KeyPicker';
@@ -26,6 +28,7 @@ export function SongControlsPanel({ toolbar, columns = true }: { toolbar: Toolba
           Key {toolbar.currentKey || '?'}, set by the leader so the whole team plays in the same key.
         </Text>
       )}
+      {toolbar.tempo && <TempoRow tempo={toolbar.tempo} />}
       <Group justify="space-between" wrap="nowrap">
         <Text size="sm">Text size</Text>
         <Group gap={6} wrap="nowrap">
@@ -50,3 +53,25 @@ export function SongControlsPanel({ toolbar, columns = true }: { toolbar: Toolba
   );
 }
 
+
+/** The song's metronome tempo: the leader sets it for everyone; the team sees it. */
+function TempoRow({ tempo }: { tempo: NonNullable<ToolbarProps['tempo']> }) {
+  const { bpm, beats, onChange } = tempo;
+  if (!onChange) {
+    return <Text size="sm">Metronome <Text span fw={700}>{bpm} bpm</Text> &middot; {beats}/4, set by the leader</Text>;
+  }
+  const step = (d: number) => onChange(clampBpm(bpm + d), beats);
+  return (
+    <Group justify="space-between" wrap="nowrap" gap="xs">
+      <Text size="sm">Metronome</Text>
+      <Group gap={6} wrap="nowrap">
+        <ActionIcon variant="default" size="lg" aria-label="Slower" onClick={() => step(-1)} onDoubleClick={() => step(-4)}><IconMinus size={16} aria-hidden /></ActionIcon>
+        <Text fw={700} miw={64} ta="center" aria-live="polite">{bpm} bpm</Text>
+        <ActionIcon variant="default" size="lg" aria-label="Faster" onClick={() => step(1)} onDoubleClick={() => step(4)}><IconPlus size={16} aria-hidden /></ActionIcon>
+        <NativeSelect size="xs" aria-label="Beats per bar" value={String(beats)} w={64}
+          data={['2', '3', '4', '6'].map(v => ({ value: v, label: `${v}/4` }))}
+          onChange={e => onChange(bpm, Number(e.currentTarget.value))} />
+      </Group>
+    </Group>
+  );
+}

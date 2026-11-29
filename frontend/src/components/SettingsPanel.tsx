@@ -47,7 +47,7 @@ export function SettingsPanel({
           <Switch labelPosition="left" label="Keep screen on" checked={keepScreenOn} onChange={(e) => onKeepScreenOnChange(e.target.checked)} styles={switchStyles} />
         )}
         {metronomeSound !== undefined && onMetronomeSoundChange && (
-          <Switch labelPosition="left" label={metronomeSound ? 'Metronome sound' : 'Metronome sound (off: light only)'} checked={metronomeSound}
+          <Switch labelPosition="left" label={metronomeSound ? 'Metronome on this phone' : 'Metronome on this phone (off: beat light only)'} checked={metronomeSound}
             onChange={(e) => onMetronomeSoundChange(e.target.checked)} styles={switchStyles} />
         )}
         {metronomeSound && metronomeVolume !== undefined && onMetronomeVolumeChange && (

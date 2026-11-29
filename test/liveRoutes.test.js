@@ -170,3 +170,21 @@ test('the leader changes a key: saved in the setlist, remembered for the leader,
   assert.equal(db.prepare('SELECT target_key FROM setlist_songs WHERE id = ?').get(entryId).target_key, null);
   f.close();
 });
+
+test('the leader sets a song\'s tempo: saved in the setlist, remembered, sent to every phone', async () => {
+  const songId = db.prepare("INSERT INTO songs (user_id, title, content, visibility) VALUES (?, 'Tempo Song', '{title: Tempo Song}\n[G]x', 'public')").run(leaderId).lastInsertRowid;
+  const entryId = db.prepare('INSERT INTO setlist_songs (setlist_id, song_id, position) VALUES (?, ?, 5)').run(publicId, songId).lastInsertRowid;
+  const setTempo = (body, userId = leaderId) => fetch(url(`/${publicId}/tempo`), {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tokenFor(userId)}` }, body: JSON.stringify(body),
+  });
+  const f = await listen(publicId);
+  await f.next();
+  assert.equal((await setTempo({ entry_id: entryId, bpm: 90, beats: 4 }, memberId)).status, 403);
+  assert.equal((await setTempo({ entry_id: entryId, bpm: 10, beats: 4 })).status, 400);
+  assert.equal((await setTempo({ entry_id: entryId, bpm: 90, beats: 5 })).status, 400);
+  assert.equal((await setTempo({ entry_id: entryId, bpm: 96, beats: 3 })).status, 200);
+  assert.deepEqual((await f.next(e => e.tempos?.[entryId])).tempos[entryId], { bpm: 96, beats: 3 });
+  assert.deepEqual({ ...db.prepare('SELECT metronome_bpm, metronome_beats FROM setlist_songs WHERE id = ?').get(entryId) }, { metronome_bpm: 96, metronome_beats: 3 });
+  assert.equal(db.prepare('SELECT metronome_bpm FROM user_song_prefs WHERE user_id = ? AND song_id = ?').get(leaderId, songId).metronome_bpm, 96);
+  f.close();
+});

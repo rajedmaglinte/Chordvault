@@ -29,7 +29,7 @@ function sessionFor(id) {
   let s = sessions.get(id);
   if (!s) {
     // `keys`: entry id -> key the leader set since followers loaded the setlist, so their screens change too.
-    s = { state: { active: false, index: 0, section: -1, leader: null, seq: 0, listeners: 0, metronome: null, keys: {} }, listeners: new Set() };
+    s = { state: { active: false, index: 0, section: -1, leader: null, seq: 0, listeners: 0, metronome: null, keys: {}, tempos: {} }, listeners: new Set() };
     sessions.set(id, s);
   }
   return s;
@@ -156,6 +156,25 @@ function createLiveRouter() {
     broadcast(s);
     forget(id, s);
     res.json({ entry_id: entryId, target_key: key });
+  });
+
+  // The leader sets a song's metronome tempo (and beats per bar): saved in the setlist, remembered
+  // as the leader's tempo for that song, and sent to every phone with the setlist open.
+  router.post('/:id/tempo', (req, res, next) => (limitsOn() ? leadLimiter(req, res, next) : next()), requireAuth, (req, res) => {
+    const id = requireLeader(req);
+    const body = req.body || {};
+    const entryId = requireId(body.entry_id, 'Invalid entry ID');
+    const bpm = body.bpm == null ? null : readInt(body.bpm, 30, 250, 'tempo (30 to 250)');
+    if (body.beats != null && ![2, 3, 4, 6].includes(body.beats)) throw new AppError('Beats per bar must be 2, 3, 4 or 6', 400);
+    const beats = body.beats ?? null;
+    const entry = requireFound(Setlist.getEntryById(entryId, id), 'Entry not found');
+    Setlist.updateSongEntry(entryId, id, { metronomeBpm: bpm, metronomeBeats: beats });
+    SongPrefs.save(req.user.id, entry.song_id, { metronomeBpm: bpm, metronomeBeats: beats });
+    const s = sessionFor(id);
+    s.state = { ...s.state, tempos: { ...s.state.tempos, [entryId]: { bpm, beats } } };
+    broadcast(s);
+    forget(id, s);
+    res.json({ entry_id: entryId, metronome_bpm: bpm, metronome_beats: beats });
   });
 
   // The leader started, changed or stopped their metronome; followers who opted in play along.

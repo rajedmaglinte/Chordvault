@@ -58,7 +58,7 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
   const twoColState = useTwoCol();
   const layout = usePlaybackLayout();
 
-  const { loadError, setlist, entry, index, total, goTo, prev, next, exit, updateEntry, applyKeys, isModified, saveOnline, saveLocal } = useSetlistPlayer({
+  const { loadError, setlist, entry, index, total, goTo, prev, next, exit, updateEntry, applyKeys, applyTempos, isModified, saveOnline, saveLocal } = useSetlistPlayer({
     setlistId,
     isLocal: _isLocal,
     initialIndex,
@@ -70,7 +70,7 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
 
   const content = entry ? entryContent(entry) : '';
   // Starts at the song's tempo; a new song stops it and loads that song's tempo.
-  const metronome = useMetronome(entry?.metronome_bpm ?? entry?.bpm, entry?.metronome_beats);
+  const metronome = useMetronome(entry?.metronome_bpm ?? entry?.bpm, entry?.metronome_beats, entry?.entry_id);
 
   const { user, isAdmin } = useAuth();
   const isOwner = setlist?.user_id && user && setlist.user_id === user.id;
@@ -135,30 +135,37 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
     publishMetronome(leaderStart != null ? { bpm: metronome.bpm, beats: metronome.beatsPerBar, startedAt: leaderStart } : null);
   }, [publishMetronome, leaderStart, metronome.bpm, metronome.beatsPerBar]);
 
-  // Follower: a tap turns on "hear the leader's metronome" (phones play sound only after a tap);
-  // from then on it starts, stops and keeps the beat with the leader's.
-  const [hearLeader, setHearLeader] = useState(false);
+  // Follower: the metronome starts, stops and keeps the beat with the leader's. It is on by default;
+  // each member can turn the sound off on their phone (the beat light keeps going).
   const followerLive = !!live.remote?.active && !live.leading;
   const remoteMetro = followerLive ? live.remote?.metronome ?? null : null;
-  const remoteMetroKey = remoteMetro ? `${remoteMetro.bpm}/${remoteMetro.beats}/${remoteMetro.startedAt}` : '';
+  // Re-synced when the phone starts allowing sound: its audio clock stood still until then.
+  const remoteMetroKey = remoteMetro ? `${remoteMetro.bpm}/${remoteMetro.beats}/${remoteMetro.startedAt}/${metronome.audioRunning}` : '';
   const syncedMetroKey = useRef('');
   useEffect(() => {
-    if (!hearLeader) return;
     if (!remoteMetro) {
+      if (syncedMetroKey.current && metronome.running) metronome.stop();
       syncedMetroKey.current = '';
-      if (metronome.running) metronome.stop();
       return;
     }
     if (metronome.running && syncedMetroKey.current === remoteMetroKey) return;
     syncedMetroKey.current = remoteMetroKey;
     metronome.startAt(live.toLocalTime(remoteMetro.startedAt), remoteMetro.bpm, remoteMetro.beats);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the leader's metronome, not on every update
-  }, [hearLeader, remoteMetroKey, metronome.running, index]);
-  const toggleHearLeader = useCallback(() => {
-    if (hearLeader) { setHearLeader(false); syncedMetroKey.current = ''; metronome.stop(); return; }
-    metronome.unlock();
-    setHearLeader(true);
-  }, [hearLeader, metronome]);
+  }, [remoteMetroKey, metronome.running, index]);
+  // Phones play sound only after a tap on the page: the first tap anywhere turns it on.
+  const { unlock: unlockAudio } = metronome;
+  useEffect(() => {
+    if (!followerLive || metronome.audioRunning) return;
+    const onGesture = () => unlockAudio();
+    window.addEventListener('pointerdown', onGesture, true);
+    window.addEventListener('keydown', onGesture, true);
+    return () => { window.removeEventListener('pointerdown', onGesture, true); window.removeEventListener('keydown', onGesture, true); };
+  }, [followerLive, metronome.audioRunning, unlockAudio]);
+  const toggleFollowerSound = useCallback(() => {
+    if (!metronome.audioRunning) { metronome.unlock(); if (!metronome.sound) metronome.setSound(true); return; }
+    metronome.setSound(!metronome.sound);
+  }, [metronome]);
 
   // A follower who moves on their own stops following until they tap Re-sync.
   const pauseIfSyncing = useCallback(() => { if (syncing) live.setFollowing(false); }, [syncing, live]);
@@ -175,9 +182,29 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
     jumpToSection(Math.min(n - 1, Math.max(0, songSections.active + dir)));
   }, [songSections, jumpToSection]);
 
-  // Every phone with this setlist open takes the keys the leader sets, so the whole team plays in one key.
+  // Every phone with this setlist open takes the keys and tempos the leader sets, so the whole team plays together.
   const remoteKeys = live.remote?.keys;
   useEffect(() => { if (remoteKeys) applyKeys(remoteKeys); }, [remoteKeys, applyKeys]);
+  const remoteTempos = live.remote?.tempos;
+  useEffect(() => { if (remoteTempos) applyTempos(remoteTempos); }, [remoteTempos, applyTempos]);
+
+  // The leader's tempo change: applied at once here, sent (and saved) after a short pause so that
+  // tapping + several times sends one change.
+  const { setTempo: sendTempo } = live;
+  const tempoTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(tempoTimer.current), []);
+  const setEntryTempo = useCallback((bpm: number | null, beats: number | null) => {
+    if (!entry || !canLead) return;
+    const id = entry.entry_id;
+    updateEntry({ metronome_bpm: bpm, metronome_beats: beats });
+    window.clearTimeout(tempoTimer.current);
+    tempoTimer.current = window.setTimeout(() => {
+      void sendTempo(id, bpm, beats).then((ok) => {
+        if (ok) applyTempos({ [id]: { bpm, beats } });
+        else toast('The tempo could not be saved for everyone. Check the connection and try again.', 'error');
+      });
+    }, 600);
+  }, [entry, canLead, updateEntry, sendTempo, applyTempos]);
 
   // A key change by the leader (owner or church admin) is saved for everyone and remembered as their key.
   const { setKey: sendKey } = live;
@@ -303,6 +330,11 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
     onAutoFit: doFit,
     onSaveOnline: !readOnly && isOwner && !canLead ? saveOnline : undefined,
     leaderKey: canLead,
+    tempo: {
+      bpm: metronome.bpm,
+      beats: metronome.beatsPerBar,
+      onChange: canLead ? setEntryTempo : undefined,
+    },
     onSaveLocal: readOnly ? undefined : saveLocal,
     onExportPdf: handleExportAllPdf,
     settingsPanel: (
@@ -366,8 +398,8 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
         nav={nav} onExit={exit} toolbar={toolbar} more={more}
         bpm={entry.bpm} youtubeUrl={hideYt ? null : entry.youtube_url} onEdit={editSong}
         metronome={followerLive
-          ? <MetronomeControl m={metronome} follow={{ on: hearLeader, leaderPlaying: !!remoteMetro, onToggle: toggleHearLeader }} />
-          : entry.metronome_bpm != null || layout === 'desktop' ? <MetronomeControl m={metronome} /> : undefined} />
+          ? <MetronomeControl m={metronome} follow={{ on: metronome.sound, audioReady: metronome.audioRunning, leaderPlaying: !!remoteMetro, onToggle: toggleFollowerSound }} />
+          : <MetronomeControl m={metronome} />} />
       {layout === 'desktop' && hasLive && <div className="live-desktop" data-no-swipe>{liveBar}{sectionBar}</div>}
 
 

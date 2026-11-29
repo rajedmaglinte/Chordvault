@@ -27,13 +27,18 @@ const SCHEDULE_AHEAD_S = 0.12;
  * even when the page is busy. Tempo and beats per bar come from the song (or its setlist entry);
  * only sound and volume are personal settings. `beat` (0-based, -1 when stopped) drives the light.
  */
-export function useMetronome(songBpm: number | null | undefined, beatsPerBar: number | null | undefined = 4) {
+export function useMetronome(songBpm: number | null | undefined, beatsPerBar: number | null | undefined = 4, songKey?: string | number) {
   const beats = beatsPerBar && beatsPerBar > 1 ? beatsPerBar : 4;
   const [bpm, setBpmState] = useState(() => clampBpm(songBpm || 80));
   const [running, setRunning] = useState(false);
   const [beat, setBeat] = useState(-1);
   /** When beat 1 of the running metronome sounded (Date.now() ms), so a leader can share it. */
   const [startedAt, setStartedAt] = useState<number | null>(null);
+  /** The phone lets this page play sound (some only after a tap on the page). */
+  const [audioRunning, setAudioRunning] = useState(false);
+  /** Running in step with a live leader: tempo changes come from the leader, not the song. */
+  const syncedRef = useRef(false);
+  const runningRef = useRef(false);
   const [settings, setSettings] = useState<Settings>(loadSettings);
 
   const ctxRef = useRef<AudioContext | null>(null);
@@ -71,6 +76,8 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
     timerRef.current = undefined;
     visualTimers.current.forEach(t => window.clearTimeout(t));
     visualTimers.current = [];
+    runningRef.current = false;
+    syncedRef.current = false;
     setRunning(false);
     setBeat(-1);
     setStartedAt(null);
@@ -81,8 +88,11 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
     const Ctx = audioContextClass();
     if (!Ctx) return null;
     const ctx = ctxRef.current ?? new Ctx();
-    ctxRef.current = ctx;
-    void ctx.resume?.();
+    if (!ctxRef.current) {
+      ctxRef.current = ctx;
+      ctx.onstatechange = () => setAudioRunning(ctx.state === 'running');
+    }
+    void Promise.resolve(ctx.resume?.()).then(() => setAudioRunning(ctx.state === 'running')).catch(() => {});
     return ctx;
   }, []);
 
@@ -99,6 +109,7 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
     if (tempo) { bpmRef.current = clampBpm(tempo); setBpmState(bpmRef.current); }
     if (bars && bars > 0) beatsRef.current = bars;
     const beatLen = 60 / bpmRef.current;
+    syncedRef.current = alignTo !== undefined;
     if (alignTo === undefined) {
       beatRef.current = 0;
       nextTimeRef.current = ctx.currentTime + 0.06;
@@ -125,6 +136,7 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
     };
     schedule();
     timerRef.current = window.setInterval(schedule, LOOKAHEAD_MS);
+    runningRef.current = true;
     setRunning(true);
   }, [click, unlock]);
 
@@ -133,13 +145,19 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
   const toggle = useCallback(() => (running ? stop() : start()), [running, start, stop]);
   const update = useCallback((patch: Partial<Settings>) => setSettings(s => ({ ...s, ...patch })), []);
 
-  // A new song brings its own tempo; stop so a wrong tempo never carries over.
+  // A new song brings its own tempo: stop so a wrong tempo never carries over. A new tempo for the
+  // same song (the leader adjusting it) keeps a running metronome going at the new tempo.
+  const lastSongKey = useRef(songKey);
   useEffect(() => {
-    stop();
+    const sameSong = lastSongKey.current === songKey;
+    lastSongKey.current = songKey;
+    const wasRunning = runningRef.current && !syncedRef.current;
+    if (!(sameSong && syncedRef.current)) stop();
     bpmRef.current = clampBpm(songBpm || 80);
     beatsRef.current = beats;
     setBpmState(bpmRef.current);
-  }, [songBpm, beats, stop]);
+    if (sameSong && wasRunning && songKey !== undefined) begin();
+  }, [songBpm, beats, songKey, stop, begin]);
 
   useEffect(() => () => {
     stop();
@@ -147,7 +165,7 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
   }, [stop]);
 
   return {
-    bpm, running, beat, startedAt, hasTempo: !!songBpm,
+    bpm, running, beat, startedAt, audioRunning, hasTempo: !!songBpm,
     beatsPerBar: beats, sound: settings.sound, volume: settings.volume,
     supported: !!audioContextClass(),
     start, startAt, stop, toggle, unlock,
