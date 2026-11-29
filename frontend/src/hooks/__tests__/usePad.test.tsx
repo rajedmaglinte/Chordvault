@@ -32,10 +32,10 @@ beforeEach(() => {
 });
 
 describe('pad', () => {
-  it("plays the key's root, a quieter fifth and the octave, low and warm", () => {
-    const [root, fifth, octave] = padNotes('D').map(n => n.freq);
+  it('plays just the key note (and the same note an octave up, quietly), low and warm', () => {
+    const [root, octave] = padNotes('D').map(n => n.freq);
+    expect(padNotes('D')).toHaveLength(2);
     expect(root).toBeCloseTo(146.83, 1); // D3
-    expect(fifth / root).toBeCloseTo(1.5, 5);
     expect(octave / root).toBeCloseTo(2, 5);
     expect(padNotes('Bm')[0].freq).toBeCloseTo(123.47, 1); // B2: high keys go down an octave
     expect(padNotes('F#')[0].freq).toBeCloseTo(185, 0);
