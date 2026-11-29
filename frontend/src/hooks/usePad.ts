@@ -1,18 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /*
- * A worship pad: a soft, sustained sound on the song's key that the band plays over, in a big
- * cathedral-like room. Made here with Web Audio (no recordings), from the chosen sample ("4F"):
- *  - the key note from one saw wave, well softened and made wide (left and right get the same
- *    sound through different phase shifts, so it is wide without the steady "tick" that several
- *    slightly detuned voices make as they drift in and out of step);
- *  - a strong low note an octave below for warmth;
- *  - a quiet shimmer an octave above that blooms slowly, mostly into the room;
- *  - a ping-pong echo and a long, slowly darkening reverb with a short pre-delay;
- *  - a gentle high cut and low boost at the end, then a safety limiter.
- * Each key has its own echo and room, so a song change cuts the old key (tail included) in about
- * half a second while the new one comes in. The tone (bass, brightness, room size, reverb) is a
- * per-phone setting.
+ * A worship pad: a soft, dark, breathy sound on the song's key that the band plays over, in a big
+ * room. Made here with Web Audio (no recordings), as chosen from the samples ("Air pad, dark and
+ * gentle"): soft air (noise) through narrow filters on the key note, the low note an octave down
+ * and, quietly, the note an octave up, so only those notes ring through, like breath or wind;
+ * nothing high or sharp (a low high-cut), no buzzing wave (so no hum), and a long reverb.
+ * Each key has its own room, so a song change cuts the old key (tail included) in about half a
+ * second while the new one comes in. The tone (bass, brightness, room size, reverb) is per phone.
  */
 
 const NOTE_INDEX: Record<string, number> = {
@@ -27,14 +22,15 @@ export function padRoot(key: string | null | undefined): number | null {
   return 130.8128 * 2 ** ((idx >= 7 ? idx - 12 : idx) / 12);
 }
 
-/** The voices of the pad: the key note, the low note an octave down, and the shimmer an octave up. */
-export function padNotes(key: string | null | undefined): { freq: number; level: number; part: 'main' | 'bass' | 'shimmer' }[] {
+/** The pad's notes: the low note an octave down, the key note, and (quietly) the note an octave up. Each
+ *  is a narrow band of air: `q` is how narrow, `level` how loud. */
+export function padNotes(key: string | null | undefined): { freq: number; q: number; level: number; part: 'bass' | 'main' | 'upper' }[] {
   const root = padRoot(key);
   if (!root) return [];
   return [
-    { freq: root, level: 0.24, part: 'main' },
-    { freq: root / 2, level: 0.25, part: 'bass' },
-    { freq: root * 2, level: 0.068, part: 'shimmer' },
+    { freq: root / 2, q: 12, level: 1.5, part: 'bass' },
+    { freq: root, q: 16, level: 1.5, part: 'main' },
+    { freq: root * 2, q: 8, level: 0.12, part: 'upper' },
   ];
 }
 
@@ -42,17 +38,18 @@ export function padNotes(key: string | null | undefined): { freq: number; level:
 export interface PadTone { bass: number; bright: number; room: number; reverb: number }
 export const DEFAULT_TONE: PadTone = { bass: 0.5, bright: 0.5, room: 0.5, reverb: 0.5 };
 
-/** What each tone setting does to the sound (0.5 gives the chosen "4F" sound). */
+/** What each tone setting does to the sound (0.5 gives the chosen sound). */
 export function toneParams(t: PadTone) {
   return {
-    lowBoostDb: 12 * t.bass,
+    /** Extra low end above the standard (0 at the standard sound). */
+    lowBoostDb: Math.max(0, 12 * (t.bass - 0.5)),
     bassLevel: 0.4 + 1.2 * t.bass,
-    highCut: 1200 * 2 ** (2.3 * t.bright),
-    soft: 400 * 2 ** (1.4 * t.bright),
-    shimmerLevel: 0.3 + 1.4 * t.bright,
+    /** The high cut: 600 Hz at the standard sound, from about 300 (darker) to 1200 (brighter). */
+    highCut: 600 * 2 ** ((t.bright - 0.5) * 2),
+    upperLevel: 0.3 + 1.4 * t.bright,
     roomSeconds: Math.round(6 + 20 * t.room),
-    wet: 2.6 * 2 ** ((t.reverb - 0.5) * 2.5),
-    dry: 0.28 * 2 ** ((0.5 - t.reverb) * 1.5),
+    wet: 2.2 * 2 ** ((t.reverb - 0.5) * 2.5),
+    dry: 0.3 * 2 ** ((0.5 - t.reverb) * 1.5),
   };
 }
 
@@ -79,13 +76,14 @@ const audioContextClass = (): AudioCtx | null =>
 /** Fade-in when the pad is turned on; a song change comes in faster. */
 const FADE_IN = 2.5;
 const FADE_IN_SWITCH = 0.9;
-const SHIMMER_IN = 7;
-const SHIMMER_IN_SWITCH = 3;
 /** Turning the pad off fades gently and lets the room ring; a song change cuts the old key quickly. */
 const FADE_OUT = 3;
 const CUT_OUT = 0.5;
-/** Scales the (loud) sum of voices, echo and reverb so full volume peaks near -2 dB. */
-const TRIM = 0.1;
+/** Scales the sound so full volume peaks around -2 dB. */
+const TRIM = 0.55;
+/** Copies of the air per note, from different stretches of noise, so they are independent. */
+const AIR_COPIES = 3;
+const NOISE_SECONDS = 12;
 
 /** A long, slowly decaying stereo room: independent left and right, a short pre-delay, the far tail darker. */
 function makeRoom(c: BaseAudioContext, seconds: number): AudioBuffer {
@@ -104,15 +102,29 @@ function makeRoom(c: BaseAudioContext, seconds: number): AudioBuffer {
   return impulse;
 }
 
-/** The end of the sound path, shared by every key: volume, tone (high cut, low boost), limiter. */
+/** Stereo noise ("air"), made once and looped. */
+const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
+function noiseBuffer(c: BaseAudioContext): AudioBuffer {
+  let buf = noiseCache.get(c);
+  if (!buf) {
+    buf = c.createBuffer(2, Math.floor(c.sampleRate * NOISE_SECONDS), c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    noiseCache.set(c, buf);
+  }
+  return buf;
+}
+
+/** The end of the sound path, shared by every key: volume, tone (low cut, high cut, low boost), limiter. */
 interface Master { input: GainNode; highCut: BiquadFilterNode; lowBoost: BiquadFilterNode }
 function makeMaster(c: AudioContext, volume: number, tone: PadTone): Master {
   const p = toneParams(tone);
   const input = c.createGain();
   input.gain.value = volume * TRIM;
-  const highCut = c.createBiquadFilter(); highCut.type = 'lowpass'; highCut.frequency.value = p.highCut; highCut.Q.value = 0.5;
-  const lowBoost = c.createBiquadFilter(); lowBoost.type = 'lowshelf'; lowBoost.frequency.value = 220; lowBoost.gain.value = p.lowBoostDb;
-  let last: AudioNode = input.connect(highCut).connect(lowBoost);
+  // No rumble below the lowest note.
+  const lowCut = c.createBiquadFilter(); lowCut.type = 'highpass'; lowCut.frequency.value = 40;
+  const highCut = c.createBiquadFilter(); highCut.type = 'lowpass'; highCut.frequency.value = p.highCut;
+  const lowBoost = c.createBiquadFilter(); lowBoost.type = 'lowshelf'; lowBoost.frequency.value = 160; lowBoost.gain.value = p.lowBoostDb;
+  let last: AudioNode = input.connect(lowCut).connect(highCut).connect(lowBoost);
   if (typeof c.createDynamicsCompressor === 'function') {
     // Only a safety net for rare peaks: it does not squeeze the normal sound.
     const limiter = c.createDynamicsCompressor();
@@ -123,7 +135,7 @@ function makeMaster(c: AudioContext, volume: number, tone: PadTone): Master {
   return { input, highCut, lowBoost };
 }
 
-/** One key's sound: its notes, echo and room, faded in and out as a whole. */
+/** One key's sound: its notes and room, faded in and out as a whole. */
 interface Voice {
   key: string;
   roomSeconds: number;
@@ -138,87 +150,48 @@ function startVoice(c: AudioContext, master: Master, key: string, tone: PadTone,
   if (!notes.length) return null;
   const p = toneParams(tone);
   const now = c.currentTime;
-  const nodes: AudioScheduledSourceNode[] = [];
+  const sources: AudioScheduledSourceNode[] = [];
 
-  // The whole voice (notes, echo, room) goes through one gain, so a song change can cut its tail too.
+  // The whole voice (notes and room) goes through one gain, so a song change can cut its tail too.
   const out = c.createGain();
   out.gain.value = 1;
   out.connect(master.input);
-
-  let roomNode: ConvolverNode | null = null;
   let wet: GainNode | null = null;
+  const bus = c.createGain();
+  const dry = c.createGain(); dry.gain.value = p.dry;
+  bus.connect(dry).connect(out);
   if (room && typeof c.createConvolver === 'function') {
-    roomNode = c.createConvolver();
+    const roomNode = c.createConvolver();
     roomNode.buffer = room;
     wet = c.createGain(); wet.gain.value = p.wet;
-    roomNode.connect(wet).connect(out);
+    bus.connect(roomNode).connect(wet).connect(out);
   }
-  // Ping-pong echo, its repeats getting darker, feeding the room.
-  const echoIn = c.createGain();
-  if (typeof c.createDelay === 'function' && typeof c.createChannelMerger === 'function') {
-    const left = c.createDelay(2), right = c.createDelay(2);
-    left.delayTime.value = 0.38; right.delayTime.value = 0.57;
-    const feedback = c.createGain(); feedback.gain.value = 0.6;
-    const dark = c.createBiquadFilter(); dark.type = 'lowpass'; dark.frequency.value = 1300;
-    echoIn.connect(left); left.connect(right); right.connect(dark).connect(feedback).connect(left);
-    const merger = c.createChannelMerger(2);
-    left.connect(merger, 0, 0); right.connect(merger, 0, 1);
-    const echoWet = c.createGain(); echoWet.gain.value = 0.5;
-    merger.connect(echoWet); echoWet.connect(out); if (roomNode) echoWet.connect(roomNode);
-  }
-  const dry = c.createGain(); dry.gain.value = p.dry;
-  const bus = c.createGain();
-  bus.connect(dry).connect(out); bus.connect(echoIn); if (roomNode) bus.connect(roomNode);
-  const shimmerBus = c.createGain();
-  const shimmerDry = c.createGain(); shimmerDry.gain.value = 0.07;
-  shimmerBus.connect(shimmerDry).connect(out); shimmerBus.connect(echoIn); if (roomNode) shimmerBus.connect(roomNode);
 
-  // Fades: main and low notes, and the shimmer (which blooms more slowly).
   const env = c.createGain();
   env.gain.setValueAtTime(0.0001, now);
   env.gain.linearRampToValueAtTime(1, now + (quick ? FADE_IN_SWITCH : FADE_IN));
   env.connect(bus);
-  const shimmer = c.createGain();
-  shimmer.gain.setValueAtTime(0.0001, now);
-  shimmer.gain.linearRampToValueAtTime(1, now + (quick ? SHIMMER_IN_SWITCH : SHIMMER_IN));
-  shimmer.connect(shimmerBus);
+  const levels = { bass: c.createGain(), main: c.createGain(), upper: c.createGain() };
+  levels.bass.gain.value = p.bassLevel;
+  levels.upper.gain.value = p.upperLevel;
+  Object.values(levels).forEach(g => g.connect(env));
 
-  const soft = c.createBiquadFilter();
-  soft.type = 'lowpass'; soft.frequency.value = p.soft; soft.Q.value = 0.3;
-  soft.connect(env);
-  const pan = (dest: AudioNode, value: number): AudioNode => {
-    if (typeof c.createStereoPanner !== 'function') return dest;
-    const pn = c.createStereoPanner(); pn.pan.value = value; pn.connect(dest); return pn;
-  };
-  const tone_ = { bass: c.createGain(), shimmer: c.createGain() };
-  tone_.bass.gain.value = p.bassLevel; tone_.bass.connect(env);
-  tone_.shimmer.gain.value = p.shimmerLevel; tone_.shimmer.connect(shimmer);
-  const osc = (type: OscillatorType, freq: number, level: number, dest: AudioNode) => {
-    const o = c.createOscillator(); o.type = type; o.frequency.value = freq;
-    const g = c.createGain(); g.gain.value = level;
-    o.connect(g).connect(dest);
-    nodes.push(o);
-    return g;
-  };
-  for (const { freq, level, part } of notes) {
-    if (part === 'main') {
-      // One saw, wide: left and right through different phase shifts (no beating, unlike detuned copies).
-      const g = osc('sawtooth', freq, level, soft);
-      g.disconnect();
-      [[-0.85, 320], [0.85, 1100]].forEach(([value, f]) => {
-        if (typeof c.createBiquadFilter !== 'function') { g.connect(pan(soft, value)); return; }
-        const ap = c.createBiquadFilter(); ap.type = 'allpass'; ap.frequency.value = f; ap.Q.value = 0.7;
-        g.connect(ap).connect(pan(soft, value));
-      });
-    } else if (part === 'bass') {
-      osc('sine', freq, level * 0.8, tone_.bass);
-      osc('triangle', freq, level * 0.2, tone_.bass);
-    } else {
-      osc('sine', freq, level * 0.88, tone_.shimmer);
-      osc('sine', freq * 2, level * 0.12, tone_.shimmer);
+  // Air: noise through two narrow filters per note, so only those notes ring through.
+  const noise = noiseBuffer(c);
+  for (let copy = 0; copy < AIR_COPIES; copy++) {
+    const src = c.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    sources.push(src);
+    for (const { freq, q, level, part } of notes) {
+      const a = c.createBiquadFilter(); a.type = 'bandpass'; a.frequency.value = freq; a.Q.value = q;
+      const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = freq; b.Q.value = q;
+      const g = c.createGain(); g.gain.value = (level * q) / 3 / AIR_COPIES;
+      src.connect(a).connect(b).connect(g).connect(levels[part]);
     }
   }
-  nodes.forEach(n => n.start(now));
+  // Each copy starts at a different point in the noise, so the copies are independent.
+  sources.forEach((src, i) => (src as AudioBufferSourceNode).start(now, (i * NOISE_SECONDS) / AIR_COPIES));
 
   let stopped = false;
   const fadeTo0 = (param: AudioParam, seconds: number) => {
@@ -233,9 +206,8 @@ function startVoice(c: AudioContext, master: Master, key: string, tone: PadTone,
     retone: (t: PadTone) => {
       const q = toneParams(t);
       const at = c.currentTime;
-      soft.frequency.setTargetAtTime(q.soft, at, 0.15);
-      tone_.bass.gain.setTargetAtTime(q.bassLevel, at, 0.15);
-      tone_.shimmer.gain.setTargetAtTime(q.shimmerLevel, at, 0.15);
+      levels.bass.gain.setTargetAtTime(q.bassLevel, at, 0.15);
+      levels.upper.gain.setTargetAtTime(q.upperLevel, at, 0.15);
       dry.gain.setTargetAtTime(q.dry, at, 0.15);
       if (wet) wet.gain.setTargetAtTime(q.wet, at, 0.15);
     },
@@ -245,12 +217,11 @@ function startVoice(c: AudioContext, master: Master, key: string, tone: PadTone,
       const t = c.currentTime;
       if (how === 'cut') {
         fadeTo0(out.gain, CUT_OUT);
-        nodes.forEach(n => { try { n.stop(t + CUT_OUT + 0.05); } catch { /* already stopped */ } });
+        sources.forEach(n => { try { n.stop(t + CUT_OUT + 0.05); } catch { /* already stopped */ } });
         window.setTimeout(() => { try { out.disconnect(); } catch { /* gone */ } }, (CUT_OUT + 0.2) * 1000);
       } else {
         fadeTo0(env.gain, FADE_OUT);
-        fadeTo0(shimmer.gain, FADE_OUT);
-        nodes.forEach(n => { try { n.stop(t + FADE_OUT + 0.1); } catch { /* already stopped */ } });
+        sources.forEach(n => { try { n.stop(t + FADE_OUT + 0.1); } catch { /* already stopped */ } });
         // The room rings out, then the voice is let go.
         const tail = FADE_OUT + (room ? room.length / room.sampleRate : 0) + 1;
         window.setTimeout(() => { try { out.disconnect(); } catch { /* gone */ } }, tail * 1000);

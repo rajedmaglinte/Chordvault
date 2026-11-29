@@ -4,16 +4,24 @@ import { DEFAULT_TONE, padNotes, padRoot, toneParams, usePad } from '../usePad';
 import { useMetronome } from '../useMetronome';
 import { SoundButtons, type SoundMode } from '../../components/MetronomeControl';
 
-/** A Web Audio stand-in that records which notes are playing. */
+/** A Web Audio stand-in that records which notes the pad's air filters ring at, and when sources stop. */
 class FakeAudioContext {
   static playing: number[] = [];
   static stops: number[] = [];
+  /** Notes (Hz) of the narrow air filters created so far. */
+  static notes: number[] = [];
   currentTime = 0; state = 'running'; sampleRate = 8000; destination = {}; onstatechange: (() => void) | null = null;
   resume() { return Promise.resolve(); }
   close() { return Promise.resolve(); }
   private param() { return { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} }; }
   createGain() { return { gain: this.param(), connect: (d: unknown) => d, disconnect() {} }; }
-  createBiquadFilter() { return { type: '', frequency: this.param(), Q: this.param(), gain: this.param(), connect: (d: unknown) => d }; }
+  createBiquadFilter() {
+    const f = { type: '', frequency: this.param(), Q: this.param(), gain: this.param(), connect: (d: unknown) => { if (f.type === 'bandpass') FakeAudioContext.notes.push(f.frequency.value); return d; } };
+    return f;
+  }
+  createBufferSource() {
+    return { buffer: null, loop: false, connect: (d: unknown) => d, start() {}, stop: (at: number) => { FakeAudioContext.stops.push(at); } };
+  }
   createDelay() { return { delayTime: this.param(), connect: (d: unknown) => d }; }
   createChannelMerger() { return { connect: (d: unknown) => d }; }
   createStereoPanner() { return { pan: this.param(), connect: (d: unknown) => d }; }
@@ -36,19 +44,20 @@ class FakeAudioContext {
 beforeEach(() => {
   FakeAudioContext.playing = [];
   FakeAudioContext.stops = [];
+  FakeAudioContext.notes = [];
   (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudioContext;
   localStorage.clear();
 });
 
 describe('pad', () => {
-  it('holds the key note, with a low note an octave down and a soft shimmer an octave up', () => {
+  it('rings on the key note, the low note an octave down and, quietly, the note an octave up', () => {
     const notes = padNotes('D');
     const main = notes.find(n => n.part === 'main')!.freq;
     expect(main).toBeCloseTo(146.83, 1); // D3
     expect(notes.find(n => n.part === 'bass')!.freq).toBeCloseTo(main / 2, 5);
-    expect(notes.find(n => n.part === 'shimmer')!.freq).toBeCloseTo(main * 2, 5);
-    // Warm, not bright: the shimmer is far quieter than the key note and the low note.
-    expect(notes.find(n => n.part === 'shimmer')!.level).toBeLessThan(notes.find(n => n.part === 'main')!.level / 3);
+    expect(notes.find(n => n.part === 'upper')!.freq).toBeCloseTo(main * 2, 5);
+    // Dark and gentle: the upper note is far quieter than the key note and the low note.
+    expect(notes.find(n => n.part === 'upper')!.level).toBeLessThan(notes.find(n => n.part === 'main')!.level / 10);
     expect(padRoot('Bm')).toBeCloseTo(123.47, 1); // B2: high keys go down an octave
     expect(padRoot('F#')).toBeCloseTo(185, 0);
     expect(padRoot('Bb')).toBeCloseTo(116.54, 1);
@@ -70,10 +79,8 @@ describe('pad', () => {
 
   it('the standard tone is the chosen sound; the tone is remembered on this phone', () => {
     const p = toneParams(DEFAULT_TONE);
-    expect(p).toMatchObject({ lowBoostDb: 6, bassLevel: 1, roomSeconds: 16, wet: 2.6, dry: 0.28 });
-    expect(p.highCut).toBeCloseTo(2662, -1);
-    expect(p.soft).toBeGreaterThan(640); expect(p.soft).toBeLessThan(660); // about 650 Hz, as in 4F
-    expect(toneParams({ ...DEFAULT_TONE, bass: 1 }).lowBoostDb).toBe(12);
+    expect(p).toMatchObject({ lowBoostDb: 0, bassLevel: 1, roomSeconds: 16, wet: 2.2, dry: 0.3, highCut: 600 });
+    expect(toneParams({ ...DEFAULT_TONE, bass: 1 }).lowBoostDb).toBe(6);
     expect(toneParams({ ...DEFAULT_TONE, room: 1 }).roomSeconds).toBe(26);
     expect(toneParams({ ...DEFAULT_TONE, bright: 0 }).highCut).toBeLessThan(p.highCut);
     const { result, unmount } = renderHook(() => usePad('D'));
@@ -85,13 +92,14 @@ describe('pad', () => {
   it('is off until chosen, follows the key, and is remembered on this phone', () => {
     const { result, rerender, unmount } = renderHook(({ k }) => usePad(k), { initialProps: { k: 'D' } });
     expect(result.current.on).toBe(false);
-    expect(FakeAudioContext.playing).toHaveLength(0);
+    expect(FakeAudioContext.notes).toHaveLength(0);
     act(() => result.current.setOn(true));
-    expect(FakeAudioContext.playing.length).toBeGreaterThan(0);
-    expect(Math.min(...FakeAudioContext.playing)).toBeCloseTo(146.83 / 2, 1); // the low D
+    expect(FakeAudioContext.notes.some(f => Math.abs(f - 146.83) < 0.1)).toBe(true);
+    expect(Math.min(...FakeAudioContext.notes)).toBeCloseTo(146.83 / 2, 1); // the low D
+    FakeAudioContext.notes = [];
     rerender({ k: 'E' });
-    // The new key comes in (the old one fades out).
-    expect(FakeAudioContext.playing.some(f => Math.abs(f - 164.81 / 2) < 0.1)).toBe(true);
+    // The new key comes in (the old one is cut).
+    expect(FakeAudioContext.notes.some(f => Math.abs(f - 164.81) < 0.1)).toBe(true);
     unmount();
     expect(renderHook(() => usePad('E')).result.current.on).toBe(true);
   });
