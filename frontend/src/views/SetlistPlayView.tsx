@@ -395,6 +395,8 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
         padTone={pad.tone}
         onPadToneChange={pad.setTone}
         onPadToneReset={pad.resetTone}
+        padPhoneSpeaker={pad.phoneSpeaker}
+        onPadPhoneSpeakerChange={pad.setPhoneSpeaker}
       />
     ),
     isModified,

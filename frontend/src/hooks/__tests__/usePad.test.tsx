@@ -64,6 +64,17 @@ describe('pad', () => {
     expect(padNotes('')).toEqual([]);
   });
 
+  it('adds a soft higher layer for phone speakers (on by default; off for headphones), remembered', () => {
+    const phone = padNotes('D').filter(n => n.part === 'phone');
+    expect(phone.map(n => Math.round(n.freq))).toEqual([294, 587]); // D4 and D5, which a phone speaker can play
+    expect(phone.every(n => n.q <= 5)).toBe(true); // wide bands: soft, not whistling
+    const { result, unmount } = renderHook(() => usePad('D'));
+    expect(result.current.phoneSpeaker).toBe(true);
+    act(() => result.current.setPhoneSpeaker(false));
+    unmount();
+    expect(renderHook(() => usePad('D')).result.current.phoneSpeaker).toBe(false);
+  });
+
   it('a song change cuts the old key in about half a second (not a slow overlap of two keys)', () => {
     const { result, rerender } = renderHook(({ k }) => usePad(k), { initialProps: { k: 'D' } });
     act(() => result.current.setOn(true));

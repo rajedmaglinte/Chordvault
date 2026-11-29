@@ -24,15 +24,22 @@ export function padRoot(key: string | null | undefined): number | null {
 
 /** The pad's notes: the low note an octave down, the key note, and (quietly) the note an octave up. Each
  *  is a narrow band of air: `q` is how narrow, `level` how loud. */
-export function padNotes(key: string | null | undefined): { freq: number; q: number; level: number; part: 'bass' | 'main' | 'upper' }[] {
+export function padNotes(key: string | null | undefined): { freq: number; q: number; level: number; part: 'bass' | 'main' | 'upper' | 'phone' }[] {
   const root = padRoot(key);
   if (!root) return [];
   return [
     { freq: root / 2, q: 12, level: 1.5, part: 'bass' },
     { freq: root, q: 16, level: 1.5, part: 'main' },
     { freq: root * 2, q: 8, level: 0.12, part: 'upper' },
+    // For phone speakers, which cannot play the low notes: the same air one and two octaves up,
+    // in wide (soft, not whistling) bands.
+    { freq: root * 2, q: 5, level: 0.9, part: 'phone' },
+    { freq: root * 4, q: 4, level: 0.35, part: 'phone' },
   ];
 }
+
+/** Phone speakers play almost nothing below about 350 Hz: with this on, the pad adds a soft higher layer they can play. */
+const PHONE_HIGH_CUT = 1100;
 
 /** The pad's tone, each 0 to 1 (0.5 is the chosen sound): bass, brightness, room size, reverb amount. */
 export interface PadTone { bass: number; bright: number; room: number; reverb: number }
@@ -53,9 +60,9 @@ export function toneParams(t: PadTone) {
   };
 }
 
-interface Settings { on: boolean; volume: number; tone: PadTone }
+interface Settings { on: boolean; volume: number; tone: PadTone; phoneSpeaker: boolean }
 const STORAGE_KEY = 'cv_pad';
-const DEFAULTS: Settings = { on: false, volume: 0.5, tone: DEFAULT_TONE };
+const DEFAULTS: Settings = { on: false, volume: 0.5, tone: DEFAULT_TONE, phoneSpeaker: true };
 const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d);
 function loadSettings(): Settings {
   try {
@@ -64,6 +71,7 @@ function loadSettings(): Settings {
     return {
       on: typeof saved.on === 'boolean' ? saved.on : DEFAULTS.on,
       volume: clamp01(saved.volume, DEFAULTS.volume),
+      phoneSpeaker: typeof saved.phoneSpeaker === 'boolean' ? saved.phoneSpeaker : DEFAULTS.phoneSpeaker,
       tone: { bass: clamp01(tone.bass, 0.5), bright: clamp01(tone.bright, 0.5), room: clamp01(tone.room, 0.5), reverb: clamp01(tone.reverb, 0.5) },
     };
   } catch { return DEFAULTS; }
@@ -116,13 +124,13 @@ function noiseBuffer(c: BaseAudioContext): AudioBuffer {
 
 /** The end of the sound path, shared by every key: volume, tone (low cut, high cut, low boost), limiter. */
 interface Master { input: GainNode; highCut: BiquadFilterNode; lowBoost: BiquadFilterNode }
-function makeMaster(c: AudioContext, volume: number, tone: PadTone): Master {
+function makeMaster(c: AudioContext, volume: number, tone: PadTone, phone: boolean): Master {
   const p = toneParams(tone);
   const input = c.createGain();
   input.gain.value = volume * TRIM;
   // No rumble below the lowest note.
   const lowCut = c.createBiquadFilter(); lowCut.type = 'highpass'; lowCut.frequency.value = 40;
-  const highCut = c.createBiquadFilter(); highCut.type = 'lowpass'; highCut.frequency.value = p.highCut;
+  const highCut = c.createBiquadFilter(); highCut.type = 'lowpass'; highCut.frequency.value = phone ? Math.max(p.highCut, PHONE_HIGH_CUT) : p.highCut;
   const lowBoost = c.createBiquadFilter(); lowBoost.type = 'lowshelf'; lowBoost.frequency.value = 160; lowBoost.gain.value = p.lowBoostDb;
   let last: AudioNode = input.connect(lowCut).connect(highCut).connect(lowBoost);
   if (typeof c.createDynamicsCompressor === 'function') {
@@ -139,13 +147,13 @@ function makeMaster(c: AudioContext, volume: number, tone: PadTone): Master {
 interface Voice {
   key: string;
   roomSeconds: number;
-  /** Adjust the live sound to a new tone (everything but the room size). */
-  retone: (tone: PadTone) => void;
+  /** Adjust the live sound to a new tone (everything but the room size), and the phone-speaker layer. */
+  retone: (tone: PadTone, phone: boolean) => void;
   /** 'cut': a song change, gone (tail included) in about half a second. 'off': a gentle fade, the room rings out. */
   stop: (how: 'cut' | 'off') => void;
 }
 
-function startVoice(c: AudioContext, master: Master, key: string, tone: PadTone, room: AudioBuffer | null, quick: boolean): Voice | null {
+function startVoice(c: AudioContext, master: Master, key: string, tone: PadTone, phone: boolean, room: AudioBuffer | null, quick: boolean): Voice | null {
   const notes = padNotes(key);
   if (!notes.length) return null;
   const p = toneParams(tone);
@@ -171,9 +179,10 @@ function startVoice(c: AudioContext, master: Master, key: string, tone: PadTone,
   env.gain.setValueAtTime(0.0001, now);
   env.gain.linearRampToValueAtTime(1, now + (quick ? FADE_IN_SWITCH : FADE_IN));
   env.connect(bus);
-  const levels = { bass: c.createGain(), main: c.createGain(), upper: c.createGain() };
+  const levels = { bass: c.createGain(), main: c.createGain(), upper: c.createGain(), phone: c.createGain() };
   levels.bass.gain.value = p.bassLevel;
   levels.upper.gain.value = p.upperLevel;
+  levels.phone.gain.value = phone ? 1 : 0;
   Object.values(levels).forEach(g => g.connect(env));
 
   // Air: noise through two narrow filters per note, so only those notes ring through.
@@ -203,9 +212,10 @@ function startVoice(c: AudioContext, master: Master, key: string, tone: PadTone,
   return {
     key,
     roomSeconds: room ? Math.round((room.length / room.sampleRate) - 0.09) : 0,
-    retone: (t: PadTone) => {
+    retone: (t: PadTone, phoneOn: boolean) => {
       const q = toneParams(t);
       const at = c.currentTime;
+      levels.phone.gain.setTargetAtTime(phoneOn ? 1 : 0, at, 0.2);
       levels.bass.gain.setTargetAtTime(q.bassLevel, at, 0.15);
       levels.upper.gain.setTargetAtTime(q.upperLevel, at, 0.15);
       dry.gain.setTargetAtTime(q.dry, at, 0.15);
@@ -255,7 +265,7 @@ export function usePad(songKey: string | null | undefined) {
       ctxRef.current = ctx;
       const c = ctx;
       c.onstatechange = () => setAudioRunning(c.state === 'running');
-      masterRef.current = makeMaster(c, settingsRef.current.volume, settingsRef.current.tone);
+      masterRef.current = makeMaster(c, settingsRef.current.volume, settingsRef.current.tone, settingsRef.current.phoneSpeaker);
     }
     const c = ctx;
     void Promise.resolve(c.resume?.()).then(() => setAudioRunning(c.state === 'running')).catch(() => {});
@@ -284,7 +294,7 @@ export function usePad(songKey: string | null | undefined) {
     const master = masterRef.current;
     if (!c || !master) return;
     current?.stop('cut');
-    voiceRef.current = startVoice(c, master, key, settingsRef.current.tone, roomFor(c, roomSeconds), !!current);
+    voiceRef.current = startVoice(c, master, key, settingsRef.current.tone, settingsRef.current.phoneSpeaker, roomFor(c, roomSeconds), !!current);
   }, [settings.on, key, playable, roomSeconds, unlock, roomFor]);
 
   // Volume and tone apply to the sound that is playing.
@@ -294,10 +304,10 @@ export function usePad(songKey: string | null | undefined) {
     if (!master || !c) return;
     const p = toneParams(settings.tone);
     master.input.gain.setTargetAtTime(settings.volume * TRIM, c.currentTime, 0.1);
-    master.highCut.frequency.setTargetAtTime(p.highCut, c.currentTime, 0.15);
+    master.highCut.frequency.setTargetAtTime(settings.phoneSpeaker ? Math.max(p.highCut, PHONE_HIGH_CUT) : p.highCut, c.currentTime, 0.15);
     master.lowBoost.gain.setTargetAtTime(p.lowBoostDb, c.currentTime, 0.15);
-    voiceRef.current?.retone(settings.tone);
-  }, [settings.volume, settings.tone]);
+    voiceRef.current?.retone(settings.tone, settings.phoneSpeaker);
+  }, [settings.volume, settings.tone, settings.phoneSpeaker]);
 
   useEffect(() => () => {
     voiceRef.current?.stop('cut');
@@ -315,6 +325,7 @@ export function usePad(songKey: string | null | undefined) {
     on: settings.on,
     volume: settings.volume,
     tone: settings.tone,
+    phoneSpeaker: settings.phoneSpeaker,
     playable,
     audioRunning,
     supported: !!audioContextClass(),
@@ -322,6 +333,7 @@ export function usePad(songKey: string | null | undefined) {
     setVolume: (volume: number) => setSettings(s => ({ ...s, volume })),
     setTone: (patch: Partial<PadTone>) => setSettings(s => ({ ...s, tone: { ...s.tone, ...patch } })),
     resetTone: () => setSettings(s => ({ ...s, tone: DEFAULT_TONE })),
+    setPhoneSpeaker: (phoneSpeaker: boolean) => setSettings(s => ({ ...s, phoneSpeaker })),
     unlock,
   };
 }

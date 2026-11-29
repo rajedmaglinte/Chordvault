@@ -29,6 +29,9 @@ interface SettingsPanelProps {
   padTone?: PadTone;
   onPadToneChange?: (patch: Partial<PadTone>) => void;
   onPadToneReset?: () => void;
+  /** Add a higher layer that phone speakers can play (they cannot play the pad's low notes). */
+  padPhoneSpeaker?: boolean;
+  onPadPhoneSpeakerChange?: (on: boolean) => void;
 }
 
 export function SettingsPanel({
@@ -52,6 +55,8 @@ export function SettingsPanel({
   padTone,
   onPadToneChange,
   onPadToneReset,
+  padPhoneSpeaker,
+  onPadPhoneSpeakerChange,
 }: SettingsPanelProps) {
   return (
     <>
@@ -81,6 +86,11 @@ export function SettingsPanel({
             <Text size="sm">Pad volume</Text>
             <Slider flex={1} maw={160} min={0} max={1} step={0.05} value={padVolume} onChange={onPadVolumeChange} label={null} thumbLabel="Pad volume" />
           </Group>
+        )}
+        {soundMode === 'pad' && padPhoneSpeaker !== undefined && onPadPhoneSpeakerChange && (
+          <Switch labelPosition="left" checked={padPhoneSpeaker} onChange={(e) => onPadPhoneSpeakerChange(e.currentTarget.checked)} styles={switchStyles}
+            label="Pad on the phone speaker"
+            description="On: a soft higher layer so a phone speaker can play the pad. Off with headphones or a speaker, for the pure low sound." />
         )}
         {soundMode === 'pad' && padTone && onPadToneChange && (
           <PadToneControls tone={padTone} onChange={onPadToneChange} onReset={onPadToneReset} />
