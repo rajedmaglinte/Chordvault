@@ -17,6 +17,8 @@ export interface Song {
   updated_at: string;
   key?: string;
   version_count?: number;
+  /** The viewer's church recommends this version. */
+  recommended?: boolean;
 }
 
 export interface SongListItem {
@@ -31,6 +33,8 @@ export interface SongListItem {
   username: string;
   youtube_url?: string | null;
   version_count?: number;
+  /** The card shows the version the viewer's church recommends (1/0 from the database). */
+  recommended?: boolean | number;
 }
 
 export interface Correction {
@@ -49,4 +53,5 @@ export interface SongVersion {
   username: string;
   parent_id: number | null;
   youtube_url: string | null;
+  recommended?: boolean;
 }

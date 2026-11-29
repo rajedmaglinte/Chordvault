@@ -119,7 +119,7 @@ function createSongsRouter() {
     if (!canViewSongVisibility(req.user, song)) throw new AppError('Song not found', 404);
     // Include version_count for single song view
     const versionCount = Song.getVersionCount(song.parent_id, song.id, viewerId(req));
-    res.json({ ...song, version_count: versionCount });
+    res.json({ ...song, version_count: versionCount, recommended: Song.isRecommended(song.id, viewerId(req)) });
   });
 
   router.post('/songs', requireAuth, (req, res) => {
@@ -191,6 +191,28 @@ function createSongsRouter() {
     const song = requireFound(Song.findById(requireId(req.params.id, 'Invalid song ID')), 'Song not found or not yours');
     const result = removeSong(req.user, song);
     res.json({ success: true, result });
+  });
+
+  // Admins pick the version their church should use; it is marked and opens first from the song list.
+  router.put('/songs/:id/recommend', requireAuth, requireAdmin, (req, res) => {
+    const song = findSong(req.params.id);
+    if (song.status !== STATUS.ACTIVE || !canViewSongVisibility(req.user, song)) throw new AppError('Song not found', 404);
+    if (!req.user.church_id) throw new AppError('You are not in a church', 400);
+    const rootId = familyRootId(song);
+    if (Song.getRecommendation(req.user.church_id, rootId) !== song.id) {
+      Song.recommend(req.user.church_id, rootId, song.id, req.user.id);
+      Activity.log(req.user, Activity.ACTIONS.SONG_RECOMMENDED, { type: 'song', id: song.id, name: song.title, details: { owner: song.username } });
+    }
+    res.json({ success: true, recommended: true });
+  });
+
+  router.delete('/songs/:id/recommend', requireAuth, requireAdmin, (req, res) => {
+    const song = findSong(req.params.id);
+    if (!req.user.church_id) throw new AppError('You are not in a church', 400);
+    if (Song.unrecommend(req.user.church_id, familyRootId(song))) {
+      Activity.log(req.user, Activity.ACTIONS.SONG_UNRECOMMENDED, { type: 'song', id: song.id, name: song.title });
+    }
+    res.json({ success: true, recommended: false });
   });
 
   router.post('/songs/:id/version', requireAuth, (req, res) => {

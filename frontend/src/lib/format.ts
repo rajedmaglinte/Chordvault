@@ -13,5 +13,5 @@ export const formatSongCount = (count: number, t: (key: string) => string) =>
   `${count} ${count !== 1 ? t('admin.songPlural') : t('admin.song')}`;
 
 /** "Ver 2 · @guitar", like the versions of a song on a chord site (▶ when it has a YouTube link). */
-export const versionLabel = (version: Pick<SongVersion, 'username' | 'youtube_url'>, index: number) =>
-  `Ver ${index + 1} \u00b7 @${version.username}${version.youtube_url ? ' \u25b6' : ''}`;
+export const versionLabel = (version: Pick<SongVersion, 'username' | 'youtube_url' | 'recommended'>, index: number) =>
+  `Ver ${index + 1} \u00b7 @${version.username}${version.youtube_url ? ' \u25b6' : ''}${version.recommended ? ' \u00b7 \u2605 Recommended' : ''}`;

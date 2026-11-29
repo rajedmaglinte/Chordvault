@@ -16,6 +16,8 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
   'song.deactivated': { label: 'Deactivated', color: 'orange' },
   'song.reactivated': { label: 'Reactivated', color: 'teal' },
   'song.deleted': { label: 'Deleted', color: 'red' },
+  'song.recommended': { label: 'Recommended', color: 'yellow' },
+  'song.unrecommended': { label: 'Unrecommended', color: 'gray' },
   'user.added': { label: 'User added', color: 'green' },
   'user.blocked': { label: 'Blocked', color: 'orange' },
   'user.unblocked': { label: 'Unblocked', color: 'teal' },

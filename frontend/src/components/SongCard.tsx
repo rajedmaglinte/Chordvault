@@ -1,5 +1,5 @@
 import { Badge, Button, Group, VisuallyHidden } from '@mantine/core';
-import { IconLock } from '@tabler/icons-react';
+import { IconLock, IconStarFilled } from '@tabler/icons-react';
 import { KeyBadge } from './KeyBadge';
 import { ListCard } from './ListCard';
 import type { SongListItem } from '../types';
@@ -29,6 +29,9 @@ export function SongCard({ song, isOwner, onClick, onEdit }: SongCardProps) {
         <Group gap={6} mt={8}>
           <TagBadges tags={song.tags} />
           {(song.version_count ?? 0) > 1 && <Badge variant="filled">{tReplace('songs.versionCount', { count: song.version_count ?? 0 })}</Badge>}
+          {(song.version_count ?? 0) > 1 && Boolean(song.recommended) && (
+            <Badge color="yellow" variant="light" leftSection={<IconStarFilled size={12} aria-hidden />}>Recommended</Badge>
+          )}
           {song.language && <LanguageBadge code={song.language} />}
           {song.visibility === VISIBILITY.PRIVATE && <Badge px={8} title="Private"><IconLock size={14} aria-hidden /><VisuallyHidden>Private</VisuallyHidden></Badge>}
           {song.key && <KeyBadge songKey={song.key} />}

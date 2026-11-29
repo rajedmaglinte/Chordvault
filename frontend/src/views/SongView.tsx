@@ -3,7 +3,7 @@ import { useOffline } from '../context/OfflineContext';
 import { useDisclosure } from '@mantine/hooks';
 import { Affix, Alert, Badge, Paper, Button, NativeSelect, Group, Box, Text, Divider, ScrollArea } from '@mantine/core';
 import { SectionTitle } from '../components/SectionTitle';
-import { IconBrandYoutube, IconLock, IconPencil, IconPlus } from '@tabler/icons-react';
+import { IconBrandYoutube, IconLock, IconPencil, IconPlus, IconStar, IconStarFilled } from '@tabler/icons-react';
 import { BackButton } from '../components/BackButton';
 import { useState, useEffect, useMemo } from 'react';
 import { useApi } from '../hooks/useApi';
@@ -30,7 +30,7 @@ import { TagBadges } from '../components/TagBadges';
 import { PageTitle } from '../components/PageTitle';
 import { VISIBILITY, STATUS } from '../lib/constants';
 import { formatDbDate, versionLabel } from '../lib/format';
-import { errorMessage, confirmAction } from '../lib/errors';
+import { errorMessage, confirmAction, notifyError } from '../lib/errors';
 import { usePdfExport } from '../hooks/usePdfExport';
 import type { Navigate } from '../lib/routes';
 
@@ -70,6 +70,18 @@ export function SongView({ songId, navigate }: SongViewProps) {
         .catch(() => {});
     }
   }, [song, songId, getVersions, apiCall, user]);
+
+  // Admins mark the version their church should use; it then opens first from the song list.
+  const toggleRecommended = async () => {
+    if (!song) return;
+    const on = !song.recommended;
+    try {
+      await apiCall(on ? 'PUT' : 'DELETE', `/api/songs/${song.id}/recommend`);
+      setSong({ ...song, recommended: on });
+      setVersions(vs => vs.map(v => ({ ...v, recommended: on && v.id === song.id })));
+      toast(on ? 'Recommended for your church' : 'Recommendation removed', 'success');
+    } catch (e) { notifyError(e); }
+  };
 
   const content = song?.content || '';
   const chord = useChordRenderer(content);
@@ -164,6 +176,13 @@ export function SongView({ songId, navigate }: SongViewProps) {
                 {t('songEdit.createVersion')}
               </Button>
             )}
+            {isAdmin && versions.length > 1 && (
+              <Button variant={song.recommended ? 'light' : 'default'} color={song.recommended ? 'yellow' : undefined} size="xs" disabled={readOnly}
+                leftSection={song.recommended ? <IconStarFilled size={14} aria-hidden /> : <IconStar size={14} aria-hidden />} onClick={toggleRecommended}
+                aria-pressed={!!song.recommended}>
+                {song.recommended ? 'Recommended' : 'Recommend'}
+              </Button>
+            )}
             <Button variant="default" size="xs" disabled={readOnly} leftSection={<IconPlus size={14} aria-hidden />} onClick={addToSetlist.open}>
               {t('songView.addToSetlist')}
             </Button>
@@ -174,6 +193,9 @@ export function SongView({ songId, navigate }: SongViewProps) {
         <Group gap="xs" mt="xs">
           {!isOwner && song.username && <span className="song-view-by">@{song.username}</span>}
           <MetronomeControl m={metronome} size="input-sm" />
+          {song.recommended && versions.length > 1 && (
+            <Badge color="yellow" variant="light" leftSection={<IconStarFilled size={12} aria-hidden />}>Recommended</Badge>
+          )}
           {song.language && <LanguageBadge code={song.language} />}
           {isOwner && song.visibility === VISIBILITY.PRIVATE && <Badge leftSection={<IconLock size={14} aria-hidden />}>Private</Badge>}
           {versions.length > 1 && (
