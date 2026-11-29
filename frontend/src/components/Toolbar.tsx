@@ -24,6 +24,8 @@ export interface ToolbarProps {
   settingsPanel?: ReactNode;
   renderKey?: number | string;
   canReset?: boolean;
+  /** The viewer leads this setlist: a key change goes to everyone and is saved. */
+  leaderKey?: boolean;
 }
 
 export function Toolbar({ dense, ...props }: ToolbarProps & { dense?: boolean }) {

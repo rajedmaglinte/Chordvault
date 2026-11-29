@@ -69,9 +69,27 @@ export function useSetlistPlayer({
     });
   }, [index, setSetlist]);
 
+  /** Keys the leader set (entry id -> key, null for the song's own), applied to any song in the setlist. */
+  const applyKeys = useCallback((keys: Record<string, string | null>) => {
+    const changed = Object.entries(keys);
+    if (!changed.length) return;
+    setSetlist((prev) => {
+      if (!prev) return prev;
+      let touched = false;
+      const entries = prev.entries.map((e) => {
+        const id = String(e.entry_id);
+        if (!(id in keys) || (e.target_key ?? null) === keys[id]) return e;
+        touched = true;
+        return { ...e, target_key: keys[id] };
+      });
+      return touched ? { ...prev, entries } : prev;
+    });
+    changed.forEach(([id, key]) => markSaved(id, key));
+  }, [setSetlist, markSaved]);
+
   const exit = useCallback(() => {
     if (setlist) { navigate('setlist-edit', { id: String(setlist.id) }); }
   }, [setlist, navigate]);
 
-  return { loadError, setlist, entry, index, total, goTo, prev, next, exit, updateEntry, isModified, saveOnline, saveLocal };
+  return { loadError, setlist, entry, index, total, goTo, prev, next, exit, updateEntry, applyKeys, isModified, saveOnline, saveLocal };
 }

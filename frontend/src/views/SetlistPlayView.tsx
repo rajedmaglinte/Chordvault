@@ -4,6 +4,7 @@ import { useOffline } from '../context/OfflineContext';
 import { isSiteOwner } from '../lib/constants';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { showStatusNotification as toast } from '../lib/notifications';
 import { useI18n } from '../context/I18nContext';
 import { useSwipe } from '../hooks/useSwipe';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -57,7 +58,7 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
   const twoColState = useTwoCol();
   const layout = usePlaybackLayout();
 
-  const { loadError, setlist, entry, index, total, goTo, prev, next, exit, updateEntry, isModified, saveOnline, saveLocal } = useSetlistPlayer({
+  const { loadError, setlist, entry, index, total, goTo, prev, next, exit, updateEntry, applyKeys, isModified, saveOnline, saveLocal } = useSetlistPlayer({
     setlistId,
     isLocal: _isLocal,
     initialIndex,
@@ -174,13 +175,31 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
     jumpToSection(Math.min(n - 1, Math.max(0, songSections.active + dir)));
   }, [songSections, jumpToSection]);
 
+  // Every phone with this setlist open takes the keys the leader sets, so the whole team plays in one key.
+  const remoteKeys = live.remote?.keys;
+  useEffect(() => { if (remoteKeys) applyKeys(remoteKeys); }, [remoteKeys, applyKeys]);
+
+  // A key change by the leader (owner or church admin) is saved for everyone and remembered as their key.
+  const { setKey: sendKey } = live;
+  const setEntryKey = useCallback((key: string | null) => {
+    if (!entry) return;
+    const before = entry.target_key ?? null;
+    updateEntry({ target_key: key });
+    if (!canLead) return;
+    const id = entry.entry_id;
+    void sendKey(id, key).then((ok) => {
+      if (ok) applyKeys({ [id]: key });
+      else { applyKeys({ [id]: before }); toast('The key could not be saved for everyone. Check the connection and try again.', 'error'); }
+    });
+  }, [entry, updateEntry, canLead, sendKey, applyKeys]);
+
   // Key stepping
   const stepEntryKey = useCallback((direction: 1 | -1) => {
     if (!entry) return;
     const current = entryStartKey(entry);
     if (!current) return;
-    updateEntry({ target_key: stepKey(current, direction) });
-  }, [entry, updateEntry]);
+    setEntryKey(stepKey(current, direction));
+  }, [entry, setEntryKey]);
 
   // Per-song overrides
   const toggleEntryNum = useCallback((checked: boolean) => {
@@ -204,10 +223,7 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
   }, [entry, effFont, fontScale.fontSize, updateEntry]);
 
   // Key picker
-  const pickKey = useCallback((targetKey: string) => {
-    if (!entry) return;
-    updateEntry({ target_key: targetKey });
-  }, [entry, updateEntry]);
+  const pickKey = useCallback((targetKey: string) => setEntryKey(targetKey), [setEntryKey]);
 
   // Inline editor
   const openEditor = useCallback(() => {
@@ -285,7 +301,8 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
     onReset: resetEntryLayout,
     onPickKey: pickKey,
     onAutoFit: doFit,
-    onSaveOnline: !readOnly && isOwner ? saveOnline : undefined,
+    onSaveOnline: !readOnly && isOwner && !canLead ? saveOnline : undefined,
+    leaderKey: canLead,
     onSaveLocal: readOnly ? undefined : saveLocal,
     onExportPdf: handleExportAllPdf,
     settingsPanel: (

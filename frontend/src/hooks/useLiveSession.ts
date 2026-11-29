@@ -11,6 +11,8 @@ export interface LiveState {
   listeners: number;
   /** The leader's running metronome (beat 1 at `startedAt`, server clock ms), or null. */
   metronome?: LiveMetronome | null;
+  /** Keys the leader changed (entry id -> key, null for the song's own key). */
+  keys?: Record<string, string | null>;
   /** The server's clock when this update was sent. */
   now?: number;
 }
@@ -122,6 +124,18 @@ export function useLiveSession({ setlistId, enabled, token }: Options) {
     await post({ active: false });
   }, [post]);
 
+  /** Leader only (owner or church admin): change a song's key for everyone; saved and remembered. */
+  const setKey = useCallback(async (entryId: number | string, key: string | null) => {
+    try {
+      await api('POST', `/api/live/${encodeURIComponent(String(setlistId))}/key`, { entry_id: Number(entryId), target_key: key }, token);
+      setError(null);
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not reach the server');
+      return false;
+    }
+  }, [setlistId, token]);
+
   /** Converts between the server's clock and this device's (0 until the first update arrives). */
   const toLocalTime = useCallback((serverMs: number) => serverMs - (offsetRef.current ?? 0), []);
   const toServerTime = useCallback((localMs: number) => localMs + (offsetRef.current ?? 0), []);
@@ -144,5 +158,5 @@ export function useLiveSession({ setlistId, enabled, token }: Options) {
     if (leadingRef.current) void api('POST', `/api/live/${encodeURIComponent(String(setlistId))}`, { active: false }, token).catch(() => {});
   }, [setlistId, token]);
 
-  return { remote, status, leading, following, setFollowing, startLeading, stopLeading, publish, publishMetronome, toLocalTime, error };
+  return { remote, status, leading, following, setFollowing, startLeading, stopLeading, publish, publishMetronome, setKey, toLocalTime, error };
 }

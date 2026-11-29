@@ -85,12 +85,15 @@ export async function docxToLines(bytes: Uint8Array): Promise<string[]> {
   return documentXmlToLines(new TextDecoder().decode(await entry.data()));
 }
 
-/** Every .docx inside a .zip (folders included), skipping Office lock files and macOS extras. */
-export async function docxFilesInZip(bytes: Uint8Array): Promise<{ name: string; bytes: Uint8Array }[]> {
+/** Song files a zip may hold: Word documents and ChordPro/plain-text songs. */
+export const SONG_FILE_IN_ZIP = /\.(docx|cho|chopro|pro|chordpro|crd|txt)$/i;
+
+/** Every song file inside a .zip (folders included), skipping Office lock files and macOS extras. */
+export async function docxFilesInZip(bytes: Uint8Array, pattern: RegExp = /\.docx$/i): Promise<{ name: string; bytes: Uint8Array }[]> {
   const out: { name: string; bytes: Uint8Array }[] = [];
   for (const e of readZip(bytes)) {
     const base = e.name.split('/').pop() || '';
-    if (!/\.docx$/i.test(base) || base.startsWith('~$') || e.name.startsWith('__MACOSX/')) continue;
+    if (!pattern.test(base) || base.startsWith('~$') || base.startsWith('._') || e.name.startsWith('__MACOSX/')) continue;
     out.push({ name: base, bytes: await e.data() });
   }
   return out;

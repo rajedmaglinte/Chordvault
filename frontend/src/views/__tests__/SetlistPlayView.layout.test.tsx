@@ -44,7 +44,7 @@ describe('playback layouts', () => {
     expect(screen.queryByRole('button', { name: 'Multi-column layout' })).toBeNull();
   });
 
-  it('phone: text size and fit leave the playing screen for the Settings sheet; keys are set in the setlist', async () => {
+  it('phone: text size and fit leave the playing screen for the Settings sheet; only the leader changes keys', async () => {
     layout.current = 'phone';
     const { container } = render(<SetlistPlayView setlistId={1} navigate={vi.fn()} />);
     const dock = container.querySelector('.playback-dock')!;
@@ -56,7 +56,7 @@ describe('playback layouts', () => {
     const sheet = await screen.findByRole('dialog');
     expect(sheet).toHaveTextContent('This song');
     expect(screen.queryByRole('group', { name: 'Transpose key' })).toBeNull();
-    expect(sheet).toHaveTextContent('Keys and metronome tempos are set per song in the setlist');
+    expect(sheet).toHaveTextContent('set by the leader so the whole team plays in the same key');
     expect(screen.getByRole('button', { name: 'Increase font size' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fit' })).toBeInTheDocument();
     expect(sheet).toHaveTextContent('Setlist defaults for all songs');

@@ -145,3 +145,28 @@ test('the leader\'s metronome reaches followers with the server clock, and stops
   assert.equal(ended.metronome, null);
   f.close();
 });
+
+test('the leader changes a key: saved in the setlist, remembered for the leader, sent to every phone', async () => {
+  const songId = db.prepare("INSERT INTO songs (user_id, title, content, key, visibility) VALUES (?, 'Key Song', '{title: Key Song}\n[G]x', 'G', 'public')").run(leaderId).lastInsertRowid;
+  const entryId = db.prepare('INSERT INTO setlist_songs (setlist_id, song_id, position) VALUES (?, ?, 0)').run(publicId, songId).lastInsertRowid;
+  const setKey = (body, userId = leaderId) => fetch(url(`/${publicId}/key`), {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tokenFor(userId)}` }, body: JSON.stringify(body),
+  });
+  const f = await listen(publicId);
+  await f.next();
+
+  assert.equal((await setKey({ entry_id: entryId, target_key: 'A' }, memberId)).status, 403);
+  assert.equal((await setKey({ entry_id: entryId, target_key: 'H#' })).status, 400);
+  assert.equal((await setKey({ entry_id: 999999, target_key: 'A' })).status, 404);
+
+  assert.equal((await setKey({ entry_id: entryId, target_key: 'A' })).status, 200);
+  assert.equal((await f.next(e => e.keys?.[entryId] === 'A')).keys[entryId], 'A');
+  assert.equal(db.prepare('SELECT target_key FROM setlist_songs WHERE id = ?').get(entryId).target_key, 'A');
+  assert.equal(db.prepare('SELECT target_key FROM user_song_prefs WHERE user_id = ? AND song_id = ?').get(leaderId, songId).target_key, 'A');
+
+  // An admin of the church may change it too (they can lead); back to the song's own key with null.
+  assert.equal((await setKey({ entry_id: entryId, target_key: null }, adminId)).status, 200);
+  assert.equal((await f.next(e => e.keys && e.keys[entryId] === null)).keys[entryId], null);
+  assert.equal(db.prepare('SELECT target_key FROM setlist_songs WHERE id = ?').get(entryId).target_key, null);
+  f.close();
+});

@@ -24,9 +24,9 @@ export interface ConvertedSong {
 
 const INVISIBLE = /[\u200B-\u200F\u2060\uFEFF]/g;
 
-const CHORD = /^[A-G](?:#|b)?(?:maj|min|m|M|dim|aug|sus|add|\+|\u00B0|\u00F8)?\d{0,2}(?:(?:sus|add|maj|b|#)\d{1,2})*(?:\/[A-G](?:#|b)?)?$/;
+const CHORD = /^[A-G](?:#|b)?(?:maj|min|m|M|dim|aug|sus|add|\+|\u00B0|\u00F8)?\d{0,2}(?:(?:sus|add|maj|b|#)\d{1,2})*(?:\/[A-G](?:#|b)?m?)?$/;
 const REPEAT = /^\(?(?:x\s*\d+|\d+\s*x)\)?$/i;
-const SEPARATORS = /[-\u2013\u2014]+/;
+const SEPARATORS = /[-\u2013\u2014|]+/;
 
 const SECTION_WORDS = 'intro|verse|pre[- ]?chorus|chorus|refrain|bridge|outro|interlude|instrumental|ending|end|tag|coda|break|solo|hook|vamp|turnaround';
 const BRACKETED = new RegExp(`^\\[\\s*((?:${SECTION_WORDS})\\b[^\\]]*)\\](.*)$`, 'i');
@@ -35,19 +35,43 @@ const BARE = new RegExp(`^((?:${SECTION_WORDS})\\s*\\d*)\\s*(\\(?(?:x\\s*\\d+|\\
 const REPEAT_IN_TEXT = /\(?(?:x\s*\d+|\d+\s*x)\)?/i;
 
 export function cleanLine(raw: string): string {
-  return raw.replace(INVISIBLE, '').replace(/\u00A0/g, ' ').replace(/\s+$/, '');
+  // The music flat and sharp signs, as typed by some arrangers ("B\u266d"), are read as b and #.
+  return raw.replace(INVISIBLE, '').replace(/\u00A0/g, ' ').replace(/\u266d/g, 'b').replace(/\u266f/g, '#').replace(/\s+$/, '');
 }
 
 const isChord = (token: string) => CHORD.test(token);
 
-/** A line of only chords (dash-joined groups allowed) and repeat marks like (3x). */
+/** Brackets and bar lines around a chord, as in "(E)", "(C", "G)" or "|Bb", "Dm-C|". */
+const EDGE_OPEN = /^[(|[]+/;
+const stripEdges = (token: string) => token.replace(EDGE_OPEN, '').replace(/[)|\]]+$/, '');
+/** Tokens that only mark bars, repeats or pauses between chords. */
+const FILLER = /^[|/%()\-\u2013\u2014.]+$/;
+
+/**
+ * A note in brackets at the end of a chord line, such as "(Intro)", "(End in B)" or "A(pause)".
+ * Brackets holding only chords, like "(C  G)", are part of the chords instead.
+ */
+export function splitNote(line: string): { chords: string; note: string } {
+  const m = line.match(/\(([^()]*)\)\s*$/);
+  if (!m || m.index === undefined) return { chords: line, note: '' };
+  const words = m[1].trim().split(/[\s:,]+/).filter(Boolean);
+  const isWord = (w: string) => !REPEAT.test(w) && !FILLER.test(w) && !w.split(SEPARATORS).filter(Boolean).every(isChord);
+  if (!words.some(isWord)) return { chords: line, note: '' };
+  return { chords: line.slice(0, m.index), note: m[1].trim() };
+}
+
+/** A line of only chords (dash-joined groups, brackets and bar lines allowed) and repeat marks like (3x). */
 export function isChordLine(line: string): boolean {
+  return isBareChordLine(splitNote(line).chords);
+}
+
+function isBareChordLine(line: string): boolean {
   const tokens = line.trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return false;
   let chords = 0;
   for (const token of tokens) {
-    if (REPEAT.test(token) || token === '|' || token === '/' || token === '%') continue;
-    const parts = token.split(SEPARATORS).filter(Boolean);
+    if (REPEAT.test(token) || FILLER.test(token)) continue;
+    const parts = stripEdges(token).split(SEPARATORS).filter(Boolean);
     if (!parts.length || !parts.every(isChord)) return false;
     chords += parts.length;
   }
@@ -62,13 +86,14 @@ function chordGroups(line: string): { names: string[]; x: number }[] {
   const re = /\S+/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(line))) {
-    const names = m[0].split(SEPARATORS).filter(isChord);
-    if (names.length) out.push({ names, x: xs[m.index] });
+    if (REPEAT.test(m[0])) continue;
+    const names = stripEdges(m[0]).split(SEPARATORS).filter(isChord);
+    if (names.length) out.push({ names, x: xs[m.index + (m[0].match(EDGE_OPEN)?.[0].length ?? 0)] });
   }
   return out;
 }
 
-const chordNames = (line: string) => chordGroups(line).flatMap(g => g.names);
+const chordNames = (line: string) => chordGroups(splitNote(line).chords).flatMap(g => g.names);
 
 function repeatNote(line: string): string {
   const m = line.trim().split(/\s+/).find(t => REPEAT.test(t));
@@ -82,7 +107,7 @@ const SPACE = 278;
  * proportional font rarely line up exactly, so one that lands near the start of a word (or in
  * the gap just before it) goes on that word; one well inside a long word stays on its letter.
  */
-function insertionIndex(text: string, xs: number[], x: number, from: number): number {
+function insertionIndex(text: string, xs: number[], x: number, from: number, firstChord = false): number {
   const words: { start: number; end: number }[] = [];
   const re = /\S+/g;
   let m: RegExpExecArray | null;
@@ -98,7 +123,9 @@ function insertionIndex(text: string, xs: number[], x: number, from: number): nu
       return Math.max(from, words[w - 1].end);
     }
     if (x < we) {
-      if (x - ws <= Math.max((we - ws) * 0.4, 1.6 * SPACE)) return Math.max(from, start);
+      // The line's first chord over the first half of its first word goes at the start: the chord line
+      // was just indented a little. Later chords in that word ("[G]Cruci[Am]fied") keep their spot.
+      if (x - ws <= Math.max((we - ws) * (w === 0 && firstChord ? 0.6 : 0.4), 1.6 * SPACE)) return Math.max(from, start);
       let best = Math.max(from, start);
       for (let i = best; i <= end; i++) if (Math.abs(xs[i] - x) < Math.abs(xs[best] - x)) best = i;
       return best;
@@ -118,8 +145,8 @@ export function mergeChords(chordLine: string, lyric: string): string {
 
   const inserts: { at: number; chords: string }[] = [];
   let from = 0;
-  for (const { names, x } of groups) {
-    const at = insertionIndex(text, xs, x, from);
+  for (const [g, { names, x }] of groups.entries()) {
+    const at = insertionIndex(text, xs, x, from, g === 0);
     inserts.push({ at, chords: names.map(n => `[${n}]`).join('') });
     from = at;
   }
@@ -129,14 +156,20 @@ export function mergeChords(chordLine: string, lyric: string): string {
   return (out + text.slice(pos)).replace(/\s+$/, '');
 }
 
-/** A chord line with no lyric under it: chords in order, plus any repeat note. */
-function chordOnlyRow(line: string): string {
-  const row = chordNames(line).map(n => `[${n}]`).join(' ');
-  const note = repeatNote(line);
+/**
+ * A chord line with no lyric under it: chords in order, keeping the brackets, bar lines and
+ * dashes the arranger typed (so "(C  G)" stays a bracketed pair), plus any repeat note.
+ */
+function chordOnlyRow(full: string): string {
+  const { chords: line, note: words } = splitNote(full);
+  const note = [repeatNote(line), words].filter(Boolean).join(', ');
+  const row = line.trim().split(/\s+/).filter(t => !REPEAT.test(t))
+    .map(t => t.replace(/[A-G][^\s()|[\]\-\u2013\u2014]*/g, c => (isChord(c) ? `[${c}]` : c)))
+    .join(' ');
   return note ? `${row} (${note})` : row;
 }
 
-interface Header { label: string; note: string }
+interface Header { label: string; note: string; /** Chords typed after the label, e.g. "INTRO: Bm A D". */ chords?: string }
 
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s/(-])([a-z\u00E0-\u00FF])/g, (_m, p, c) => p + c.toUpperCase());
 
@@ -160,6 +193,7 @@ export function parseHeader(line: string): Header | null {
     return { label: inner.label, note };
   }
   m = t.match(COLONED);
+  if (m && (m[2] || '').trim() && isChordLine(m[2])) return { label: normalizeLabel(m[1]).label, note: normalizeLabel(m[1]).note, chords: m[2].trim() };
   if (m && !isChordLine(m[2] || '') && (m[2] || '').trim().split(/\s+/).length <= 3) {
     const inner = normalizeLabel(m[1]);
     const after = (m[2] || '').trim();
@@ -204,6 +238,17 @@ export function linesToChordPro(rawLines: string[], fallbackTitle: string): Conv
   } else if (start < 0) {
     start = lines.length;
   }
+  // Copied from a chord site: "Holy Forever Chords by Chris Tomlin" is the title, then the artist.
+  let artist = '';
+  const site = title.match(/^(.+?)\s+(?:chords?|lyrics?)(?:\s+(?:and|&)\s+lyrics?)?(?:\s+by\s+(.+))?$/i);
+  if (site) { title = site[1].trim(); artist = (site[2] || '').trim(); }
+  // A short "by Michael W. Smith" line right under the title names the artist.
+  const nextLine = lines.findIndex((l, i) => i >= start && l.trim() !== '');
+  const byLine = nextLine >= 0 ? lines[nextLine].trim().match(/^by\s+(.+)$/i) : null;
+  if (byLine && byLine[1].split(/\s+/).length <= 5 && !isChordLine(byLine[1])) {
+    if (!artist) artist = byLine[1].trim();
+    start = nextLine + 1;
+  }
   if (title === title.toUpperCase()) title = titleCase(title);
 
   type Block = { header: Header | null; body: string[] };
@@ -213,7 +258,7 @@ export function linesToChordPro(rawLines: string[], fallbackTitle: string): Conv
   for (const line of lines.slice(start)) {
     if (!line.trim()) { blankRun++; current.body.push(line); continue; }
     const header = parseHeader(line);
-    if (header) { blocks.push(current); current = { header, body: [] }; blankRun = 0; continue; }
+    if (header) { blocks.push(current); current = { header, body: header.chords ? [header.chords] : [] }; blankRun = 0; continue; }
     // Two or more empty lines end a section: what follows (e.g. an instrumental chord line) stands on its own.
     if (blankRun >= 2 && current.header && current.body.some(l => l.trim())) { blocks.push(current); current = { header: null, body: [] }; }
     blankRun = 0;
@@ -236,7 +281,8 @@ export function linesToChordPro(rawLines: string[], fallbackTitle: string): Conv
         chordLines++;
         allChords.push(...chordNames(line));
         const next = body[i + 1];
-        if (next !== undefined && next.trim() && !isChordLine(next) && !parseHeader(next)) {
+        // A chord line with a note like "(Intro)" is played on its own, not over the next lyric.
+        if (next !== undefined && next.trim() && !isChordLine(next) && !parseHeader(next) && !splitNote(line).note) {
           // Indents typed to line words up under chords are not needed once chords are inline.
           rows.push(mergeChords(line, next).replace(/^\s+/, ''));
           lyricText.push(next);
@@ -278,13 +324,16 @@ export function linesToChordPro(rawLines: string[], fallbackTitle: string): Conv
   const firstChord = allChords[0] || '';
   const lastChord = allChords[allChords.length - 1] || '';
   const root = (c: string) => c.replace(/\/.*$/, '');
-  const key = firstChord ? root(lastChord && root(lastChord) === root(firstChord) ? lastChord : firstChord) : '';
+  // A key is a note, plus "m" when minor: "Em7" is in Em, "DM7" (D major 7) and "Gsus4" in D and G.
+  const keyOf = (c: string) => { const m = c.match(/^([A-G](?:#|b)?)(m(?!aj))?/); return m ? m[1] + (m[2] ? 'm' : '') : ''; };
+  const key = firstChord ? keyOf(root(lastChord && root(lastChord) === root(firstChord) ? lastChord : firstChord)) : '';
 
   if (!chordLines) warnings.push('No chords found');
   if (!sections) warnings.push('No section labels (Verse, Chorus...) found');
   if (!lyricText.length) warnings.push('No lyrics found');
 
   const head = [`{title: ${title}}`];
+  if (artist) head.push(`{artist: ${artist}}`);
   if (key) head.push(`{key: ${key}}`);
   head.push(`{x_language: ${language}}`, '');
   while (out.length && out[out.length - 1] === '') out.pop();

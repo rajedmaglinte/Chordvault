@@ -3,8 +3,9 @@ const { rateLimit } = require('express-rate-limit');
 const { requireAuth } = require('../lib/auth');
 const { canOpenChurchSetlist } = require('../lib/songAccess');
 const { AppError, requireFound } = require('../lib/errors');
-const { requireId } = require('../lib/validation');
+const { requireId, assertValid, validateTargetKey, canonicalTargetKey } = require('../lib/validation');
 const Setlist = require('../lib/models/setlist');
+const SongPrefs = require('../lib/models/songPrefs');
 const { isAdminRole, isSiteOwner } = require('../shared/access.mjs');
 
 /*
@@ -27,7 +28,8 @@ let totalListeners = 0;
 function sessionFor(id) {
   let s = sessions.get(id);
   if (!s) {
-    s = { state: { active: false, index: 0, section: -1, leader: null, seq: 0, listeners: 0, metronome: null }, listeners: new Set() };
+    // `keys`: entry id -> key the leader set since followers loaded the setlist, so their screens change too.
+    s = { state: { active: false, index: 0, section: -1, leader: null, seq: 0, listeners: 0, metronome: null, keys: {} }, listeners: new Set() };
     sessions.set(id, s);
   }
   return s;
@@ -136,6 +138,24 @@ function createLiveRouter() {
     broadcast(s);
     forget(id, s);
     res.json(s.state);
+  });
+
+  // The leader changes a song's key: saved in the setlist, remembered as the leader's key for that
+  // song, and sent to every phone with the setlist open, so the whole team plays in the same key.
+  router.post('/:id/key', (req, res, next) => (limitsOn() ? leadLimiter(req, res, next) : next()), requireAuth, (req, res) => {
+    const id = requireLeader(req);
+    const body = req.body || {};
+    const entryId = requireId(body.entry_id, 'Invalid entry ID');
+    assertValid(validateTargetKey(body.target_key));
+    const key = body.target_key == null ? null : canonicalTargetKey(body.target_key);
+    const entry = requireFound(Setlist.getEntryById(entryId, id), 'Entry not found');
+    Setlist.updateSongEntry(entryId, id, { targetKey: key, targetKeyProvided: true });
+    SongPrefs.save(req.user.id, entry.song_id, { targetKey: key });
+    const s = sessionFor(id);
+    s.state = { ...s.state, keys: { ...s.state.keys, [entryId]: key } };
+    broadcast(s);
+    forget(id, s);
+    res.json({ entry_id: entryId, target_key: key });
   });
 
   // The leader started, changed or stopped their metronome; followers who opted in play along.

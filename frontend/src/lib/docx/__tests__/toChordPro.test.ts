@@ -26,7 +26,10 @@ describe('section headers', () => {
 });
 
 describe('chord lines', () => {
-  it.each(['C G F C', '              D-F#/D- G-A', 'D-F#/D- G-A (3x)', 'C—C A', 'F#m-Bm', 'Em   D', 'G/B', 'Cmaj7 Dsus4 Bb'])('%s is a chord line', (line) => {
+  it.each(['C G F C', '              D-F#/D- G-A', 'D-F#/D- G-A (3x)', 'C—C A', 'F#m-Bm', 'Em   D', 'G/B', 'Cmaj7 Dsus4 Bb',
+    'C#m             B                            (E)', 'G          D      (C  G)', 'G/B - Am F           G', '|Bb   Dm-C|    F    Dm  C',
+    'A  C#m7 | B   E |A9  C#m7 | B E 2X', 'B   E    (End in B)', 'F#m               Bm   A(pause)', 'C  Dm7-C/Em  F  x4',
+    'B      D#m|C#   F# | B9'])('%s is a chord line', (line) => {
     expect(isChordLine(line)).toBe(true);
   });
   it.each(['Open the eyes of my heart', 'A mighty fortress', 'INTRO:', ''])('%s is not', (line) => {
@@ -107,5 +110,58 @@ describe('whole songs', () => {
   it('guesses the language from common words', () => {
     expect(guessLanguage('I want to see You, Lord')).toBe('en');
     expect(guessLanguage("Sino'ng hihigit sa 'yong kapangyarihan, ang pag-ibig mo")).toBe('tl');
+  });
+});
+
+describe('chord lines with brackets, bar lines and labels', () => {
+  it('keeps the brackets and bar lines on a chord-only line, as real chords', () => {
+    const { content } = linesToChordPro(['Song', 'Verse 1', 'G          D      (C  G)', '', '', '|Bb   Dm-C|  F'], 'x');
+    expect(content).toContain('[G] [D] ([C] [G])');
+    expect(content).toContain('|[Bb] [Dm]-[C]| [F]');
+  });
+
+  it('turns "INTRO: Bm A D" into an intro section with those chords', () => {
+    const { content } = linesToChordPro(['Song', 'INTRO: Bm A D D/F# G', 'Verse', 'C', 'Hello'], 'x');
+    expect(content).toContain('{start_of_verse: Intro}\n[Bm] [A] [D] [D/F#] [G]\n{end_of_verse}');
+  });
+
+  it('keeps a note like "(Intro)" beside the chords, on their own line', () => {
+    const { content } = linesToChordPro(['Song', 'Verse', 'D    Em   A   D     (Intro)', 'Hello there'], 'x');
+    expect(content).toContain('[D] [Em] [A] [D] (Intro)\nHello there');
+  });
+
+  it('puts a chord over the first word of a line at its start, even when the chord line is indented', () => {
+    expect(mergeChords('   G          D', 'God is Good')).toMatch(/^\[G\]God/);
+    // ...but a second chord inside that word stays on its syllable.
+    expect(mergeChords('G    Am', 'Crucified, laid')).toMatch(/^\[G\]Cruc\w*\[Am\]\w+, laid/);
+  });
+
+  it('gives the key as a note, plus m for minor', () => {
+    expect(linesToChordPro(['Song', 'Verse', 'Em7     D', 'Hello there'], 'x').content).toContain('{key: Em}');
+    expect(linesToChordPro(['Song', 'Verse', 'DM7     G', 'Hello there'], 'x').content).toContain('{key: D}');
+  });
+
+  it('reads the flat sign as b', () => {
+    expect(linesToChordPro(['Song', 'Verse', 'B\u266d        Am', 'Sapat na'], 'x').content).toContain('[Bb]Sapat n[Am]a');
+  });
+
+  it('places a bracketed chord over the lyric under it', () => {
+    expect(mergeChords('(G)     D', 'Holy holy')).toBe('[G]Holy [D]holy');
+  });
+});
+
+describe('titles copied from chord sites', () => {
+  it('splits "X Chords by Y" into title and artist', () => {
+    const { title, content } = linesToChordPro(['Holy Forever Chords by Chris Tomlin', 'Verse', 'G', 'Holy'], 'x');
+    expect(title).toBe('Holy Forever');
+    expect(content).toContain('{title: Holy Forever}\n{artist: Chris Tomlin}');
+    expect(linesToChordPro(['ADONAI Chords', 'Verse', 'G', 'Holy'], 'x').title).toBe('Adonai');
+  });
+
+  it('takes a short "by ..." line under the title as the artist, but not a lyric', () => {
+    const song = linesToChordPro(['Agnus Dei', 'by Michael W. Smith', 'G', 'Alleluia'], 'x');
+    expect(song.content).toContain('{artist: Michael W. Smith}');
+    expect(song.content).not.toContain('by Michael');
+    expect(linesToChordPro(['Song', 'By His blood I have been set free', 'G', 'x'], 'x').content).toContain('By His blood');
   });
 });

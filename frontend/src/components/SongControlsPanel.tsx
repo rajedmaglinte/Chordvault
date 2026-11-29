@@ -1,6 +1,7 @@
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { IconRestore } from '@tabler/icons-react';
 import type { ToolbarProps } from './Toolbar';
+import { KeyPicker } from './KeyPicker';
 import { ColumnsToggle, FitButton, TextSizeGroup } from './ToolbarControls';
 
 /**
@@ -12,9 +13,19 @@ export function SongControlsPanel({ toolbar, columns = true }: { toolbar: Toolba
   return (
     <Stack gap="md">
       <Text size="sm" fw={600} c="dimmed">This song</Text>
-      <Text size="xs" c="dimmed">
-        Key {toolbar.currentKey || '?'}. Keys and metronome tempos are set per song in the setlist (during practice), so they stay put during the service.
-      </Text>
+      {toolbar.leaderKey ? (
+        <Stack gap={6}>
+          <Text size="sm">Key <Text span fw={700} c="var(--cv-chord)" ff="var(--font-chord)">{toolbar.currentKey || '?'}</Text></Text>
+          <KeyPicker currentKey={toolbar.currentKey} onPickKey={toolbar.onPickKey} />
+          <Text size="xs" c="dimmed">
+            Changes this song&rsquo;s key for everyone with this setlist open, saves it in the setlist and remembers it as your key for this song.
+          </Text>
+        </Stack>
+      ) : (
+        <Text size="xs" c="dimmed">
+          Key {toolbar.currentKey || '?'}, set by the leader so the whole team plays in the same key.
+        </Text>
+      )}
       <Group justify="space-between" wrap="nowrap">
         <Text size="sm">Text size</Text>
         <Group gap={6} wrap="nowrap">
