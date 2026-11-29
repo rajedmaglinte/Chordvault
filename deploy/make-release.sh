@@ -13,7 +13,7 @@ rm -rf public/assets
 (cd frontend && npm run build >/dev/null)
 out=$(mktemp -d)
 git archive --prefix=chordvault/ HEAD | tar -x -C "$out"
-cp -r public/assets public/fonts public/index.html public/sw.js public/workbox-*.js public/manifest.webmanifest public/icon-*.png "$out/chordvault/public/"
+cp -r public/assets public/fonts public/pads public/index.html public/sw.js public/workbox-*.js public/manifest.webmanifest public/icon-*.png "$out/chordvault/public/"
 echo "$VERSION" > "$out/chordvault/RELEASE"
 
 # Bundle the production packages, built with Node.js 24 for Linux x64, so servers need neither
