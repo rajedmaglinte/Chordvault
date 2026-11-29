@@ -13,7 +13,7 @@ set -euo pipefail
 
 DOMAIN="${1:-}"
 PORT="${PORT:-3100}"
-REPO="${REPO:-rajedmaglinte/chordvault}"
+REPO="${REPO:-rajedmaglinte/Chordvault}"
 RELEASE_BRANCH="${RELEASE_BRANCH:-release}"
 APP=/opt/chordvault
 DATA=/var/lib/chordvault

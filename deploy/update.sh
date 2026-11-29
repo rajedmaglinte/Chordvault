@@ -4,7 +4,7 @@
 #   sudo bash /opt/chordvault/current/deploy/update.sh
 set -euo pipefail
 
-REPO="${REPO:-rajedmaglinte/chordvault}"
+REPO="${REPO:-rajedmaglinte/Chordvault}"
 RELEASE_BRANCH="${RELEASE_BRANCH:-release}"
 APP=/opt/chordvault
 DATA=/var/lib/chordvault
