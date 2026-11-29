@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { TestWrapper } from '../../test/wrappers';
-import { padNotes, usePad } from '../usePad';
+import { padNotes, padRoot, usePad } from '../usePad';
 import { useMetronome } from '../useMetronome';
 import { SoundButtons, type SoundMode } from '../../components/MetronomeControl';
 
@@ -12,7 +12,11 @@ class FakeAudioContext {
   close() { return Promise.resolve(); }
   private param() { return { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} }; }
   createGain() { return { gain: this.param(), connect: (d: unknown) => d }; }
-  createBiquadFilter() { return { type: '', frequency: this.param(), Q: this.param(), connect: (d: unknown) => d }; }
+  createBiquadFilter() { return { type: '', frequency: this.param(), Q: this.param(), gain: this.param(), connect: (d: unknown) => d }; }
+  createDelay() { return { delayTime: this.param(), connect: (d: unknown) => d }; }
+  createChannelMerger() { return { connect: (d: unknown) => d }; }
+  createStereoPanner() { return { pan: this.param(), connect: (d: unknown) => d }; }
+  createDynamicsCompressor() { return { threshold: this.param(), knee: this.param(), ratio: this.param(), attack: this.param(), release: this.param(), connect: (d: unknown) => d }; }
   createConvolver() { return { buffer: null, connect: (d: unknown) => d }; }
   createBuffer(_c: number, n: number) { return { getChannelData: () => new Float32Array(n) }; }
   createOscillator() {
@@ -32,15 +36,17 @@ beforeEach(() => {
 });
 
 describe('pad', () => {
-  it('plays just the key note (and the same note an octave up, quietly), low and warm', () => {
-    const [root, octave] = padNotes('D').map(n => n.freq);
-    expect(padNotes('D')).toHaveLength(2);
-    expect(root).toBeCloseTo(146.83, 1); // D3
-    expect(octave / root).toBeCloseTo(2, 5);
-    expect(padNotes('Bm')[0].freq).toBeCloseTo(123.47, 1); // B2: high keys go down an octave
-    expect(padNotes('F#')[0].freq).toBeCloseTo(185, 0);
-    expect(padNotes('Bb')[0].freq).toBeCloseTo(116.54, 1);
-    expect(padNotes('D')[1].level).toBeLessThan(padNotes('D')[0].level);
+  it('holds the key note, with a low note an octave down and a soft shimmer an octave up', () => {
+    const notes = padNotes('D');
+    const main = notes.find(n => n.part === 'main')!.freq;
+    expect(main).toBeCloseTo(146.83, 1); // D3
+    expect(notes.find(n => n.part === 'bass')!.freq).toBeCloseTo(main / 2, 5);
+    expect(notes.find(n => n.part === 'shimmer')!.freq).toBeCloseTo(main * 2, 5);
+    // Warm, not bright: the shimmer is far quieter than the key note and the low note.
+    expect(notes.find(n => n.part === 'shimmer')!.level).toBeLessThan(notes.find(n => n.part === 'main')!.level / 3);
+    expect(padRoot('Bm')).toBeCloseTo(123.47, 1); // B2: high keys go down an octave
+    expect(padRoot('F#')).toBeCloseTo(185, 0);
+    expect(padRoot('Bb')).toBeCloseTo(116.54, 1);
     expect(padNotes('')).toEqual([]);
   });
 
@@ -50,10 +56,10 @@ describe('pad', () => {
     expect(FakeAudioContext.playing).toHaveLength(0);
     act(() => result.current.setOn(true));
     expect(FakeAudioContext.playing.length).toBeGreaterThan(0);
-    expect(Math.min(...FakeAudioContext.playing)).toBeCloseTo(146.83, 1);
+    expect(Math.min(...FakeAudioContext.playing)).toBeCloseTo(146.83 / 2, 1); // the low D
     rerender({ k: 'E' });
     // The new key comes in (the old one fades out).
-    expect(FakeAudioContext.playing.some(f => Math.abs(f - 164.81) < 0.1)).toBe(true);
+    expect(FakeAudioContext.playing.some(f => Math.abs(f - 164.81 / 2) < 0.1)).toBe(true);
     unmount();
     expect(renderHook(() => usePad('E')).result.current.on).toBe(true);
   });
