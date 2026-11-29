@@ -25,11 +25,13 @@ export default defineConfig({
       skipWaiting: false, clientsClaim: true,
       navigateFallback: 'index.html', navigateFallbackDenylist: [/^\/api\//],
       maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-      globPatterns: ['**/*.{js,css,html,woff,woff2,ttf,json,svg,png}'],
+      globPatterns: ['**/*.{js,css,html,woff,woff2,ttf,json,svg,png,wav}'],
       globIgnores: ['**/*.map'],
       manifestTransforms: [async entries => ({
         manifest: entries.filter(entry => emittedAssets.has(entry.url) || entry.url === 'index.html' ||
-          entry.url === 'favicon.svg' || /^icon-(180|192|512)\.png$/.test(entry.url) || entry.url === 'manifest.webmanifest' || /^locales\/[^/]+\.json$/.test(entry.url)),
+          entry.url === 'favicon.svg' || /^icon-(180|192|512)\.png$/.test(entry.url) || entry.url === 'manifest.webmanifest' || /^locales\/[^/]+\.json$/.test(entry.url) ||
+          // The pad recording, so the pad also works offline (church LAN).
+          /^pads\/[^/]+\.wav$/.test(entry.url)),
         warnings: [],
       })],
     },

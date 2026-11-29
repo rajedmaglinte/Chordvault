@@ -12,6 +12,7 @@ public/sw.js
 public/workbox-*.js
 public/manifest.webmanifest
 public/icon-*.png
+public/pads/
 
 # Logs
 *.log

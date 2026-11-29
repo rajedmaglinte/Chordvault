@@ -29,9 +29,6 @@ interface SettingsPanelProps {
   padTone?: PadTone;
   onPadToneChange?: (patch: Partial<PadTone>) => void;
   onPadToneReset?: () => void;
-  /** Add a higher layer that phone speakers can play (they cannot play the pad's low notes). */
-  padPhoneSpeaker?: boolean;
-  onPadPhoneSpeakerChange?: (on: boolean) => void;
 }
 
 export function SettingsPanel({
@@ -55,8 +52,6 @@ export function SettingsPanel({
   padTone,
   onPadToneChange,
   onPadToneReset,
-  padPhoneSpeaker,
-  onPadPhoneSpeakerChange,
 }: SettingsPanelProps) {
   return (
     <>
@@ -87,11 +82,6 @@ export function SettingsPanel({
             <Slider flex={1} maw={160} min={0} max={1} step={0.05} value={padVolume} onChange={onPadVolumeChange} label={null} thumbLabel="Pad volume" />
           </Group>
         )}
-        {soundMode === 'pad' && padPhoneSpeaker !== undefined && onPadPhoneSpeakerChange && (
-          <Switch labelPosition="left" checked={padPhoneSpeaker} onChange={(e) => onPadPhoneSpeakerChange(e.currentTarget.checked)} styles={switchStyles}
-            label="Pad on the phone speaker"
-            description="Phone speakers cannot play the pad's low notes. On: adds a soft higher layer so they can. Leave off for the main speakers or headphones." />
-        )}
         {soundMode === 'pad' && padTone && onPadToneChange && (
           <PadToneControls tone={padTone} onChange={onPadToneChange} onReset={onPadToneReset} />
         )}
@@ -115,14 +105,12 @@ export function SettingsPanel({
   );
 }
 
-const TONE_ROWS: { key: keyof PadTone; label: string; low: string; high: string; /** Applied when the slider is let go (it rebuilds the room). */ onRelease?: boolean }[] = [
+const TONE_ROWS: { key: keyof PadTone; label: string; low: string; high: string; onRelease?: boolean }[] = [
   { key: 'bass', label: 'Bass', low: 'Less', high: 'More' },
   { key: 'bright', label: 'Brightness', low: 'Darker', high: 'Brighter' },
-  { key: 'room', label: 'Room size', low: 'Smaller', high: 'Bigger', onRelease: true },
-  { key: 'reverb', label: 'Reverb', low: 'Drier', high: 'Wetter' },
 ];
 
-/** The pad's tone on this phone: bass, brightness, room size and reverb, heard as you move them. */
+/** The pad's tone on this phone: bass and brightness, heard as you move them. */
 function PadToneControls({ tone, onChange, onReset }: { tone: PadTone; onChange: (patch: Partial<PadTone>) => void; onReset?: () => void }) {
   const standard = Object.values(tone).every(v => Math.abs(v - 0.5) < 0.001);
   return (

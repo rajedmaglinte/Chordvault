@@ -1,4 +1,4 @@
-import { Button, Box, Stack, Title, Text, Group } from '@mantine/core';
+import { Anchor, Button, Box, Stack, Title, Text, Group } from '@mantine/core';
 import { BackButton } from '../components/BackButton';
 import type { Navigate } from '../lib/routes';
 interface AboutViewProps {
@@ -40,6 +40,13 @@ export function AboutView({ navigate }: AboutViewProps) {
       <Stack gap="xs" mb="lg">
         <Title order={2} size="h4">With an Account</Title>
         <Text c="dimmed" size="sm">Sign in to add your own songs, build server-saved setlists, submit corrections to existing songs, and use photo-to-chords OCR.</Text>
+      </Stack>
+
+      <Stack gap="xs" mb="lg">
+        <Title order={2} size="h4">Pad Sound</Title>
+        <Text c="dimmed" size="sm">
+          The setlist pad is &ldquo;Angelic Pad Loop&rdquo; by PhonZz on <Anchor href="https://freesound.org/s/242773/" target="_blank" rel="noopener">Freesound</Anchor>, shared under Creative Commons 0. Thank you!
+        </Text>
       </Stack>
 
       <Group justify="center" mt="xl">

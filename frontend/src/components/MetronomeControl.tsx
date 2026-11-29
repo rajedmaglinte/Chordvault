@@ -64,6 +64,8 @@ export function SoundButtons({ m, pad, padKey, mode, onModeChange, following, co
     : metroOn ? `Metronome on this phone, ${m.bpm} bpm${following ? ' (from the leader)' : ''}. Tap to turn off`
       : `Metronome off on this phone. Tap to hear the ${source}${padOn ? ' instead of the pad' : ''}`;
   const padLabel = !pad.playable ? 'Pad: this song has no key'
+    : padOn && pad.failed ? 'The pad could not be loaded. Check the connection, then turn it off and on to try again'
+    : padOn && pad.loading ? `Loading the pad in ${padKey}\u2026`
     : padNeedsTap ? `Tap to hear the pad in ${padKey}`
       : padOn ? `Pad in ${padKey} on this phone. Tap to turn off` : `Play a pad in ${padKey}${metroOn ? ' instead of the metronome' : ''}`;
   const tapMetro = () => {
