@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { ActionIcon, Button, Group, SegmentedControl, Slider, Stack, Switch, Text } from '@mantine/core';
 import type { SoundMode } from './MetronomeControl';
+import type { PadTone } from '../hooks/usePad';
 import { IconRestore } from '@tabler/icons-react';
 
 const switchStyles = { body: { justifyContent: 'space-between' } };
@@ -23,6 +25,10 @@ interface SettingsPanelProps {
   onMetronomeVolumeChange?: (val: number) => void;
   padVolume?: number;
   onPadVolumeChange?: (val: number) => void;
+  /** The pad's tone on this phone (each 0 to 1; 0.5 is the standard sound). */
+  padTone?: PadTone;
+  onPadToneChange?: (patch: Partial<PadTone>) => void;
+  onPadToneReset?: () => void;
 }
 
 export function SettingsPanel({
@@ -43,6 +49,9 @@ export function SettingsPanel({
   onMetronomeVolumeChange,
   padVolume,
   onPadVolumeChange,
+  padTone,
+  onPadToneChange,
+  onPadToneReset,
 }: SettingsPanelProps) {
   return (
     <>
@@ -64,14 +73,17 @@ export function SettingsPanel({
         {soundMode === 'metronome' && metronomeVolume !== undefined && onMetronomeVolumeChange && (
           <Group justify="space-between" wrap="nowrap" gap="md">
             <Text size="sm">Metronome volume</Text>
-            <Slider flex={1} maw={160} min={0} max={1} step={0.05} value={metronomeVolume} onChange={onMetronomeVolumeChange} label={null} aria-label="Metronome volume" />
+            <Slider flex={1} maw={160} min={0} max={1} step={0.05} value={metronomeVolume} onChange={onMetronomeVolumeChange} label={null} thumbLabel="Metronome volume" />
           </Group>
         )}
         {soundMode === 'pad' && padVolume !== undefined && onPadVolumeChange && (
           <Group justify="space-between" wrap="nowrap" gap="md">
             <Text size="sm">Pad volume</Text>
-            <Slider flex={1} maw={160} min={0} max={1} step={0.05} value={padVolume} onChange={onPadVolumeChange} label={null} aria-label="Pad volume" />
+            <Slider flex={1} maw={160} min={0} max={1} step={0.05} value={padVolume} onChange={onPadVolumeChange} label={null} thumbLabel="Pad volume" />
           </Group>
+        )}
+        {soundMode === 'pad' && padTone && onPadToneChange && (
+          <PadToneControls tone={padTone} onChange={onPadToneChange} onReset={onPadToneReset} />
         )}
         <Switch labelPosition="left" label="Number notation" checked={nashville} onChange={(e) => onNashvilleChange(e.target.checked)} styles={switchStyles} />
         <Switch labelPosition="left" label="Hide YouTube" checked={hideYt} onChange={(e) => onHideYtChange(e.target.checked)} styles={switchStyles} />
@@ -90,5 +102,44 @@ export function SettingsPanel({
         </Group>
       </Stack>
     </>
+  );
+}
+
+const TONE_ROWS: { key: keyof PadTone; label: string; low: string; high: string; /** Applied when the slider is let go (it rebuilds the room). */ onRelease?: boolean }[] = [
+  { key: 'bass', label: 'Bass', low: 'Less', high: 'More' },
+  { key: 'bright', label: 'Brightness', low: 'Darker', high: 'Brighter' },
+  { key: 'room', label: 'Room size', low: 'Smaller', high: 'Bigger', onRelease: true },
+  { key: 'reverb', label: 'Reverb', low: 'Drier', high: 'Wetter' },
+];
+
+/** The pad's tone on this phone: bass, brightness, room size and reverb, heard as you move them. */
+function PadToneControls({ tone, onChange, onReset }: { tone: PadTone; onChange: (patch: Partial<PadTone>) => void; onReset?: () => void }) {
+  const standard = Object.values(tone).every(v => Math.abs(v - 0.5) < 0.001);
+  return (
+    <Stack gap={8} pl="sm" style={{ borderLeft: '2px solid var(--mantine-color-default-border)' }}>
+      <Group justify="space-between" wrap="nowrap">
+        <Text size="sm" fw={600}>Pad tone</Text>
+        {onReset && <Button size="compact-xs" variant="subtle" disabled={standard} onClick={onReset} leftSection={<IconRestore size={12} aria-hidden />}>Standard</Button>}
+      </Group>
+      {TONE_ROWS.map(row => (
+        <Group key={row.key} justify="space-between" wrap="nowrap" gap="md">
+          <Text size="sm" miw={84}>{row.label}</Text>
+          <ToneSlider value={tone[row.key]} label={row.label} low={row.low} high={row.high}
+            onChange={v => onChange({ [row.key]: v })} live={!row.onRelease} />
+        </Group>
+      ))}
+    </Stack>
+  );
+}
+
+function ToneSlider({ value, label, low, high, onChange, live }: { value: number; label: string; low: string; high: string; onChange: (v: number) => void; live: boolean }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <Slider flex={1} maw={180} min={0} max={1} step={0.05} value={draft} label={null}
+      thumbLabel={label} thumbProps={{ 'aria-valuetext': draft < 0.45 ? low : draft > 0.55 ? high : 'Standard' }}
+      marks={[{ value: 0.5 }]}
+      onChange={v => { setDraft(v); if (live) onChange(v); }}
+      onChangeEnd={v => { if (!live) onChange(v); }} />
   );
 }

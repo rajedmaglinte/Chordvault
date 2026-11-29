@@ -1,17 +1,18 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { TestWrapper } from '../../test/wrappers';
-import { padNotes, padRoot, usePad } from '../usePad';
+import { DEFAULT_TONE, padNotes, padRoot, toneParams, usePad } from '../usePad';
 import { useMetronome } from '../useMetronome';
 import { SoundButtons, type SoundMode } from '../../components/MetronomeControl';
 
 /** A Web Audio stand-in that records which notes are playing. */
 class FakeAudioContext {
   static playing: number[] = [];
+  static stops: number[] = [];
   currentTime = 0; state = 'running'; sampleRate = 8000; destination = {}; onstatechange: (() => void) | null = null;
   resume() { return Promise.resolve(); }
   close() { return Promise.resolve(); }
   private param() { return { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} }; }
-  createGain() { return { gain: this.param(), connect: (d: unknown) => d }; }
+  createGain() { return { gain: this.param(), connect: (d: unknown) => d, disconnect() {} }; }
   createBiquadFilter() { return { type: '', frequency: this.param(), Q: this.param(), gain: this.param(), connect: (d: unknown) => d }; }
   createDelay() { return { delayTime: this.param(), connect: (d: unknown) => d }; }
   createChannelMerger() { return { connect: (d: unknown) => d }; }
@@ -23,7 +24,10 @@ class FakeAudioContext {
     const osc = {
       type: '', frequency: this.param(), detune: this.param(), connect: (d: unknown) => d,
       start: () => { if (osc.type === 'sine' && osc.frequency.value > 50) FakeAudioContext.playing.push(osc.frequency.value); },
-      stop: () => { if (osc.type === 'sine' && osc.frequency.value > 50) FakeAudioContext.playing = FakeAudioContext.playing.filter(f => f !== osc.frequency.value); },
+      stop: (at: number) => {
+        FakeAudioContext.stops.push(at);
+        if (osc.type === 'sine' && osc.frequency.value > 50) FakeAudioContext.playing = FakeAudioContext.playing.filter(f => f !== osc.frequency.value);
+      },
     };
     return osc;
   }
@@ -31,6 +35,7 @@ class FakeAudioContext {
 
 beforeEach(() => {
   FakeAudioContext.playing = [];
+  FakeAudioContext.stops = [];
   (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudioContext;
   localStorage.clear();
 });
@@ -48,6 +53,33 @@ describe('pad', () => {
     expect(padRoot('F#')).toBeCloseTo(185, 0);
     expect(padRoot('Bb')).toBeCloseTo(116.54, 1);
     expect(padNotes('')).toEqual([]);
+  });
+
+  it('a song change cuts the old key in about half a second (not a slow overlap of two keys)', () => {
+    const { result, rerender } = renderHook(({ k }) => usePad(k), { initialProps: { k: 'D' } });
+    act(() => result.current.setOn(true));
+    FakeAudioContext.stops = [];
+    rerender({ k: 'G' });
+    expect(FakeAudioContext.stops.length).toBeGreaterThan(0);
+    expect(Math.max(...FakeAudioContext.stops)).toBeLessThan(0.7);
+    // Turning it off is a gentle fade instead.
+    FakeAudioContext.stops = [];
+    act(() => result.current.setOn(false));
+    expect(Math.min(...FakeAudioContext.stops)).toBeGreaterThan(2.5);
+  });
+
+  it('the standard tone is the chosen sound; the tone is remembered on this phone', () => {
+    const p = toneParams(DEFAULT_TONE);
+    expect(p).toMatchObject({ lowBoostDb: 6, bassLevel: 1, roomSeconds: 16, wet: 2.6, dry: 0.28 });
+    expect(p.highCut).toBeCloseTo(2662, -1);
+    expect(p.soft).toBeGreaterThan(640); expect(p.soft).toBeLessThan(660); // about 650 Hz, as in 4F
+    expect(toneParams({ ...DEFAULT_TONE, bass: 1 }).lowBoostDb).toBe(12);
+    expect(toneParams({ ...DEFAULT_TONE, room: 1 }).roomSeconds).toBe(26);
+    expect(toneParams({ ...DEFAULT_TONE, bright: 0 }).highCut).toBeLessThan(p.highCut);
+    const { result, unmount } = renderHook(() => usePad('D'));
+    act(() => result.current.setTone({ bass: 0.8, room: 0.7 }));
+    unmount();
+    expect(renderHook(() => usePad('D')).result.current.tone).toMatchObject({ bass: 0.8, room: 0.7, bright: 0.5 });
   });
 
   it('is off until chosen, follows the key, and is remembered on this phone', () => {

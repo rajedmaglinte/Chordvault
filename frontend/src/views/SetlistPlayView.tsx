@@ -392,6 +392,9 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
         onMetronomeVolumeChange={metronome.setVolume}
         padVolume={pad.volume}
         onPadVolumeChange={pad.setVolume}
+        padTone={pad.tone}
+        onPadToneChange={pad.setTone}
+        onPadToneReset={pad.resetTone}
       />
     ),
     isModified,

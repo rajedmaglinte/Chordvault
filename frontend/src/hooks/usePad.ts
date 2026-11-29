@@ -2,13 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /*
  * A worship pad: a soft, sustained sound on the song's key that the band plays over, in a big
- * cathedral-like room. Made here with Web Audio (no recordings), as chosen from the samples ("4F"):
- *  - the key note from three gently detuned saw waves, well softened (low-pass);
+ * cathedral-like room. Made here with Web Audio (no recordings), from the chosen sample ("4F"):
+ *  - the key note from one saw wave, well softened and made wide (left and right get the same
+ *    sound through different phase shifts, so it is wide without the steady "tick" that several
+ *    slightly detuned voices make as they drift in and out of step);
  *  - a strong low note an octave below for warmth;
  *  - a quiet shimmer an octave above that blooms slowly, mostly into the room;
- *  - a ping-pong echo and a long (16 s), slowly darkening reverb with a short pre-delay;
+ *  - a ping-pong echo and a long, slowly darkening reverb with a short pre-delay;
  *  - a gentle high cut and low boost at the end, then a safety limiter.
- * It holds the key note all song; a new key fades across through the same room.
+ * Each key has its own echo and room, so a song change cuts the old key (tail included) in about
+ * half a second while the new one comes in. The tone (bass, brightness, room size, reverb) is a
+ * per-phone setting.
  */
 
 const NOTE_INDEX: Record<string, number> = {
@@ -34,13 +38,37 @@ export function padNotes(key: string | null | undefined): { freq: number; level:
   ];
 }
 
-interface Settings { on: boolean; volume: number }
+/** The pad's tone, each 0 to 1 (0.5 is the chosen sound): bass, brightness, room size, reverb amount. */
+export interface PadTone { bass: number; bright: number; room: number; reverb: number }
+export const DEFAULT_TONE: PadTone = { bass: 0.5, bright: 0.5, room: 0.5, reverb: 0.5 };
+
+/** What each tone setting does to the sound (0.5 gives the chosen "4F" sound). */
+export function toneParams(t: PadTone) {
+  return {
+    lowBoostDb: 12 * t.bass,
+    bassLevel: 0.4 + 1.2 * t.bass,
+    highCut: 1200 * 2 ** (2.3 * t.bright),
+    soft: 400 * 2 ** (1.4 * t.bright),
+    shimmerLevel: 0.3 + 1.4 * t.bright,
+    roomSeconds: Math.round(6 + 20 * t.room),
+    wet: 2.6 * 2 ** ((t.reverb - 0.5) * 2.5),
+    dry: 0.28 * 2 ** ((0.5 - t.reverb) * 1.5),
+  };
+}
+
+interface Settings { on: boolean; volume: number; tone: PadTone }
 const STORAGE_KEY = 'cv_pad';
-const DEFAULTS: Settings = { on: false, volume: 0.5 };
+const DEFAULTS: Settings = { on: false, volume: 0.5, tone: DEFAULT_TONE };
+const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d);
 function loadSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    return { on: typeof saved.on === 'boolean' ? saved.on : DEFAULTS.on, volume: typeof saved.volume === 'number' ? saved.volume : DEFAULTS.volume };
+    const tone = saved.tone || {};
+    return {
+      on: typeof saved.on === 'boolean' ? saved.on : DEFAULTS.on,
+      volume: clamp01(saved.volume, DEFAULTS.volume),
+      tone: { bass: clamp01(tone.bass, 0.5), bright: clamp01(tone.bright, 0.5), room: clamp01(tone.room, 0.5), reverb: clamp01(tone.reverb, 0.5) },
+    };
   } catch { return DEFAULTS; }
 }
 
@@ -48,17 +76,21 @@ type AudioCtx = typeof AudioContext;
 const audioContextClass = (): AudioCtx | null =>
   (typeof window !== 'undefined' && (window.AudioContext || (window as unknown as { webkitAudioContext?: AudioCtx }).webkitAudioContext)) || null;
 
+/** Fade-in when the pad is turned on; a song change comes in faster. */
 const FADE_IN = 2.5;
+const FADE_IN_SWITCH = 0.9;
 const SHIMMER_IN = 7;
+const SHIMMER_IN_SWITCH = 3;
+/** Turning the pad off fades gently and lets the room ring; a song change cuts the old key quickly. */
 const FADE_OUT = 3;
+const CUT_OUT = 0.5;
 /** Scales the (loud) sum of voices, echo and reverb so full volume peaks near -2 dB. */
 const TRIM = 0.1;
-const REVERB_SECONDS = 16;
 
 /** A long, slowly decaying stereo room: independent left and right, a short pre-delay, the far tail darker. */
-function makeRoom(c: AudioContext): AudioBuffer {
+function makeRoom(c: BaseAudioContext, seconds: number): AudioBuffer {
   const pre = Math.floor(c.sampleRate * 0.09);
-  const len = Math.floor(c.sampleRate * REVERB_SECONDS);
+  const len = Math.floor(c.sampleRate * seconds);
   const impulse = c.createBuffer(2, len + pre, c.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
     const d = impulse.getChannelData(ch);
@@ -72,14 +104,15 @@ function makeRoom(c: AudioContext): AudioBuffer {
   return impulse;
 }
 
-/** The shared sound path: volume, then the voice bus into dry, echo and room, then tone and limiter. */
-interface Graph { bus: GainNode; shimmerBus: GainNode; volume: GainNode }
-function makeGraph(c: AudioContext, volume: number): Graph {
-  const vol = c.createGain();
-  vol.gain.value = volume * TRIM;
-  const highCut = c.createBiquadFilter(); highCut.type = 'lowpass'; highCut.frequency.value = 2500; highCut.Q.value = 0.5;
-  const lowBoost = c.createBiquadFilter(); lowBoost.type = 'lowshelf'; lowBoost.frequency.value = 220; lowBoost.gain.value = 6;
-  let last: AudioNode = vol.connect(highCut).connect(lowBoost);
+/** The end of the sound path, shared by every key: volume, tone (high cut, low boost), limiter. */
+interface Master { input: GainNode; highCut: BiquadFilterNode; lowBoost: BiquadFilterNode }
+function makeMaster(c: AudioContext, volume: number, tone: PadTone): Master {
+  const p = toneParams(tone);
+  const input = c.createGain();
+  input.gain.value = volume * TRIM;
+  const highCut = c.createBiquadFilter(); highCut.type = 'lowpass'; highCut.frequency.value = p.highCut; highCut.Q.value = 0.5;
+  const lowBoost = c.createBiquadFilter(); lowBoost.type = 'lowshelf'; lowBoost.frequency.value = 220; lowBoost.gain.value = p.lowBoostDb;
+  let last: AudioNode = input.connect(highCut).connect(lowBoost);
   if (typeof c.createDynamicsCompressor === 'function') {
     // Only a safety net for rare peaks: it does not squeeze the normal sound.
     const limiter = c.createDynamicsCompressor();
@@ -87,12 +120,38 @@ function makeGraph(c: AudioContext, volume: number): Graph {
     last = last.connect(limiter);
   }
   last.connect(c.destination);
+  return { input, highCut, lowBoost };
+}
 
-  const room = typeof c.createConvolver === 'function' && typeof c.createBuffer === 'function' ? c.createConvolver() : null;
-  if (room) {
-    room.buffer = makeRoom(c);
-    const roomWet = c.createGain(); roomWet.gain.value = 2.6;
-    room.connect(roomWet).connect(vol);
+/** One key's sound: its notes, echo and room, faded in and out as a whole. */
+interface Voice {
+  key: string;
+  roomSeconds: number;
+  /** Adjust the live sound to a new tone (everything but the room size). */
+  retone: (tone: PadTone) => void;
+  /** 'cut': a song change, gone (tail included) in about half a second. 'off': a gentle fade, the room rings out. */
+  stop: (how: 'cut' | 'off') => void;
+}
+
+function startVoice(c: AudioContext, master: Master, key: string, tone: PadTone, room: AudioBuffer | null, quick: boolean): Voice | null {
+  const notes = padNotes(key);
+  if (!notes.length) return null;
+  const p = toneParams(tone);
+  const now = c.currentTime;
+  const nodes: AudioScheduledSourceNode[] = [];
+
+  // The whole voice (notes, echo, room) goes through one gain, so a song change can cut its tail too.
+  const out = c.createGain();
+  out.gain.value = 1;
+  out.connect(master.input);
+
+  let roomNode: ConvolverNode | null = null;
+  let wet: GainNode | null = null;
+  if (room && typeof c.createConvolver === 'function') {
+    roomNode = c.createConvolver();
+    roomNode.buffer = room;
+    wet = c.createGain(); wet.gain.value = p.wet;
+    roomNode.connect(wet).connect(out);
   }
   // Ping-pong echo, its repeats getting darker, feeding the room.
   const echoIn = c.createGain();
@@ -105,30 +164,113 @@ function makeGraph(c: AudioContext, volume: number): Graph {
     const merger = c.createChannelMerger(2);
     left.connect(merger, 0, 0); right.connect(merger, 0, 1);
     const echoWet = c.createGain(); echoWet.gain.value = 0.5;
-    merger.connect(echoWet); echoWet.connect(vol); if (room) echoWet.connect(room);
+    merger.connect(echoWet); echoWet.connect(out); if (roomNode) echoWet.connect(roomNode);
   }
-  // Main voices: a little direct sound, plenty into echo and room.
+  const dry = c.createGain(); dry.gain.value = p.dry;
   const bus = c.createGain();
-  const dry = c.createGain(); dry.gain.value = 0.28;
-  bus.connect(dry).connect(vol); bus.connect(echoIn); if (room) bus.connect(room);
-  // The shimmer goes almost entirely into the room.
+  bus.connect(dry).connect(out); bus.connect(echoIn); if (roomNode) bus.connect(roomNode);
   const shimmerBus = c.createGain();
   const shimmerDry = c.createGain(); shimmerDry.gain.value = 0.07;
-  shimmerBus.connect(shimmerDry).connect(vol); shimmerBus.connect(echoIn); if (room) shimmerBus.connect(room);
-  return { bus, shimmerBus, volume: vol };
+  shimmerBus.connect(shimmerDry).connect(out); shimmerBus.connect(echoIn); if (roomNode) shimmerBus.connect(roomNode);
+
+  // Fades: main and low notes, and the shimmer (which blooms more slowly).
+  const env = c.createGain();
+  env.gain.setValueAtTime(0.0001, now);
+  env.gain.linearRampToValueAtTime(1, now + (quick ? FADE_IN_SWITCH : FADE_IN));
+  env.connect(bus);
+  const shimmer = c.createGain();
+  shimmer.gain.setValueAtTime(0.0001, now);
+  shimmer.gain.linearRampToValueAtTime(1, now + (quick ? SHIMMER_IN_SWITCH : SHIMMER_IN));
+  shimmer.connect(shimmerBus);
+
+  const soft = c.createBiquadFilter();
+  soft.type = 'lowpass'; soft.frequency.value = p.soft; soft.Q.value = 0.3;
+  soft.connect(env);
+  const pan = (dest: AudioNode, value: number): AudioNode => {
+    if (typeof c.createStereoPanner !== 'function') return dest;
+    const pn = c.createStereoPanner(); pn.pan.value = value; pn.connect(dest); return pn;
+  };
+  const tone_ = { bass: c.createGain(), shimmer: c.createGain() };
+  tone_.bass.gain.value = p.bassLevel; tone_.bass.connect(env);
+  tone_.shimmer.gain.value = p.shimmerLevel; tone_.shimmer.connect(shimmer);
+  const osc = (type: OscillatorType, freq: number, level: number, dest: AudioNode) => {
+    const o = c.createOscillator(); o.type = type; o.frequency.value = freq;
+    const g = c.createGain(); g.gain.value = level;
+    o.connect(g).connect(dest);
+    nodes.push(o);
+    return g;
+  };
+  for (const { freq, level, part } of notes) {
+    if (part === 'main') {
+      // One saw, wide: left and right through different phase shifts (no beating, unlike detuned copies).
+      const g = osc('sawtooth', freq, level, soft);
+      g.disconnect();
+      [[-0.85, 320], [0.85, 1100]].forEach(([value, f]) => {
+        if (typeof c.createBiquadFilter !== 'function') { g.connect(pan(soft, value)); return; }
+        const ap = c.createBiquadFilter(); ap.type = 'allpass'; ap.frequency.value = f; ap.Q.value = 0.7;
+        g.connect(ap).connect(pan(soft, value));
+      });
+    } else if (part === 'bass') {
+      osc('sine', freq, level * 0.8, tone_.bass);
+      osc('triangle', freq, level * 0.2, tone_.bass);
+    } else {
+      osc('sine', freq, level * 0.88, tone_.shimmer);
+      osc('sine', freq * 2, level * 0.12, tone_.shimmer);
+    }
+  }
+  nodes.forEach(n => n.start(now));
+
+  let stopped = false;
+  const fadeTo0 = (param: AudioParam, seconds: number) => {
+    const t = c.currentTime;
+    param.cancelScheduledValues(t);
+    param.setValueAtTime(Math.max(param.value, 0.0001), t);
+    param.linearRampToValueAtTime(0.0001, t + seconds);
+  };
+  return {
+    key,
+    roomSeconds: room ? Math.round((room.length / room.sampleRate) - 0.09) : 0,
+    retone: (t: PadTone) => {
+      const q = toneParams(t);
+      const at = c.currentTime;
+      soft.frequency.setTargetAtTime(q.soft, at, 0.15);
+      tone_.bass.gain.setTargetAtTime(q.bassLevel, at, 0.15);
+      tone_.shimmer.gain.setTargetAtTime(q.shimmerLevel, at, 0.15);
+      dry.gain.setTargetAtTime(q.dry, at, 0.15);
+      if (wet) wet.gain.setTargetAtTime(q.wet, at, 0.15);
+    },
+    stop: (how) => {
+      if (stopped) return;
+      stopped = true;
+      const t = c.currentTime;
+      if (how === 'cut') {
+        fadeTo0(out.gain, CUT_OUT);
+        nodes.forEach(n => { try { n.stop(t + CUT_OUT + 0.05); } catch { /* already stopped */ } });
+        window.setTimeout(() => { try { out.disconnect(); } catch { /* gone */ } }, (CUT_OUT + 0.2) * 1000);
+      } else {
+        fadeTo0(env.gain, FADE_OUT);
+        fadeTo0(shimmer.gain, FADE_OUT);
+        nodes.forEach(n => { try { n.stop(t + FADE_OUT + 0.1); } catch { /* already stopped */ } });
+        // The room rings out, then the voice is let go.
+        const tail = FADE_OUT + (room ? room.length / room.sampleRate : 0) + 1;
+        window.setTimeout(() => { try { out.disconnect(); } catch { /* gone */ } }, tail * 1000);
+      }
+    },
+  };
 }
 
-interface Voice { gain: GainNode; stop: () => void }
-
-/** Plays the pad for `songKey` while `on` (a per-phone choice, remembered). */
+/** Plays the pad for `songKey` while `on` (a per-phone choice, remembered with its volume and tone). */
 export function usePad(songKey: string | null | undefined) {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [audioRunning, setAudioRunning] = useState(false);
   const ctxRef = useRef<AudioContext | null>(null);
-  const graphRef = useRef<Graph | null>(null);
-  const voiceRef = useRef<{ key: string; voice: Voice } | null>(null);
+  const masterRef = useRef<Master | null>(null);
+  const voiceRef = useRef<Voice | null>(null);
+  const roomRef = useRef<{ seconds: number; buffer: AudioBuffer } | null>(null);
+  const settingsRef = useRef(settings);
 
   useEffect(() => {
+    settingsRef.current = settings;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* private mode */ }
   }, [settings]);
 
@@ -142,98 +284,55 @@ export function usePad(songKey: string | null | undefined) {
       ctxRef.current = ctx;
       const c = ctx;
       c.onstatechange = () => setAudioRunning(c.state === 'running');
-      graphRef.current = makeGraph(c, loadSettings().volume);
+      masterRef.current = makeMaster(c, settingsRef.current.volume, settingsRef.current.tone);
     }
-    void Promise.resolve(ctx.resume?.()).then(() => setAudioRunning(ctx.state === 'running')).catch(() => {});
-    return ctx;
+    const c = ctx;
+    void Promise.resolve(c.resume?.()).then(() => setAudioRunning(c.state === 'running')).catch(() => {});
+    return c;
   }, []);
 
-  const startVoice = useCallback((ctx: AudioContext, key: string): Voice | null => {
-    const notes = padNotes(key);
-    const graph = graphRef.current;
-    if (!notes.length || !graph) return null;
-    const now = ctx.currentTime;
-    const pan = (value: number) => {
-      if (typeof ctx.createStereoPanner !== 'function') return null;
-      const p = ctx.createStereoPanner(); p.pan.value = value; return p;
-    };
-    const oscs: OscillatorNode[] = [];
-    const add = (type: OscillatorType, freq: number, cents: number, level: number, panValue: number, dest: AudioNode) => {
-      const osc = ctx.createOscillator();
-      osc.type = type; osc.frequency.value = freq; osc.detune.value = cents;
-      const g = ctx.createGain(); g.gain.value = level;
-      const p = pan(panValue);
-      osc.connect(g);
-      if (p) g.connect(p).connect(dest); else g.connect(dest);
-      oscs.push(osc);
-    };
-    // Main and low notes fade in over a few seconds; the shimmer blooms more slowly.
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(1, now + FADE_IN);
-    gain.connect(graph.bus);
-    const shimmer = ctx.createGain();
-    shimmer.gain.setValueAtTime(0.0001, now);
-    shimmer.gain.linearRampToValueAtTime(1, now + SHIMMER_IN);
-    shimmer.connect(graph.shimmerBus);
-    const soft = ctx.createBiquadFilter();
-    soft.type = 'lowpass'; soft.frequency.value = 650; soft.Q.value = 0.3;
-    soft.connect(gain);
-    for (const { freq, level, part } of notes) {
-      if (part === 'main') {
-        [[-12, -0.7], [0, 0], [12, 0.7]].forEach(([cents, p]) => add('sawtooth', freq, cents, level / 3, p, soft));
-      } else if (part === 'bass') {
-        add('sine', freq, 0, level * 0.8, 0, gain);
-        add('triangle', freq, 0, level * 0.2, 0, gain);
-      } else {
-        add('sine', freq, -6, level * 0.44, -0.6, shimmer);
-        add('sine', freq, 6, level * 0.44, 0.6, shimmer);
-        add('sine', freq * 2, 0, level * 0.12, 0, shimmer);
-      }
-    }
-    oscs.forEach(o => o.start(now));
-    return {
-      gain,
-      stop: () => {
-        const t = ctx.currentTime;
-        for (const g of [gain, shimmer]) {
-          g.gain.cancelScheduledValues(t);
-          g.gain.setValueAtTime(Math.max(g.gain.value, 0.0001), t);
-          g.gain.linearRampToValueAtTime(0.0001, t + FADE_OUT);
-        }
-        oscs.forEach(o => { try { o.stop(t + FADE_OUT + 0.1); } catch { /* already stopped */ } });
-      },
-    };
+  /** The room for the current size, made once per size (making it takes a moment). */
+  const roomFor = useCallback((c: AudioContext, seconds: number) => {
+    if (typeof c.createBuffer !== 'function') return null;
+    if (roomRef.current?.seconds !== seconds) roomRef.current = { seconds, buffer: makeRoom(c, seconds) };
+    return roomRef.current.buffer;
   }, []);
 
-  // Play, change key (fading across) or fade out as the choice and the key change.
+  // Play; on a song or key change cut the old key and bring in the new one quickly; fade out when off.
   const key = (songKey || '').trim();
   const playable = padRoot(key) !== null;
+  const roomSeconds = toneParams(settings.tone).roomSeconds;
   useEffect(() => {
     const current = voiceRef.current;
     if (!settings.on || !playable) {
-      if (current) { current.voice.stop(); voiceRef.current = null; }
+      if (current) { current.stop('off'); voiceRef.current = null; }
       return;
     }
-    if (current && current.key === key) return;
-    const ctx = unlock();
-    if (!ctx) return;
-    current?.voice.stop();
-    const voice = startVoice(ctx, key);
-    voiceRef.current = voice ? { key, voice } : null;
-  }, [settings.on, key, playable, unlock, startVoice]);
+    if (current && current.key === key && current.roomSeconds === roomSeconds) return;
+    const c = unlock();
+    const master = masterRef.current;
+    if (!c || !master) return;
+    current?.stop('cut');
+    voiceRef.current = startVoice(c, master, key, settingsRef.current.tone, roomFor(c, roomSeconds), !!current);
+  }, [settings.on, key, playable, roomSeconds, unlock, roomFor]);
 
+  // Volume and tone apply to the sound that is playing.
   useEffect(() => {
-    const graph = graphRef.current;
-    const ctx = ctxRef.current;
-    if (graph && ctx) graph.volume.gain.setTargetAtTime(settings.volume * TRIM, ctx.currentTime, 0.1);
-  }, [settings.volume]);
+    const master = masterRef.current;
+    const c = ctxRef.current;
+    if (!master || !c) return;
+    const p = toneParams(settings.tone);
+    master.input.gain.setTargetAtTime(settings.volume * TRIM, c.currentTime, 0.1);
+    master.highCut.frequency.setTargetAtTime(p.highCut, c.currentTime, 0.15);
+    master.lowBoost.gain.setTargetAtTime(p.lowBoostDb, c.currentTime, 0.15);
+    voiceRef.current?.retone(settings.tone);
+  }, [settings.volume, settings.tone]);
 
   useEffect(() => () => {
-    voiceRef.current?.voice.stop();
-    const ctx = ctxRef.current;
-    // Let the last notes fade before closing.
-    if (ctx) window.setTimeout(() => { void ctx.close?.().catch(() => {}); }, (FADE_OUT + 0.3) * 1000); // leaving the player: stop the room too
+    voiceRef.current?.stop('cut');
+    const c = ctxRef.current;
+    // Leaving the player: a quick fade, then the audio closes.
+    if (c) window.setTimeout(() => { void c.close?.().catch(() => {}); }, (CUT_OUT + 0.3) * 1000);
   }, []);
 
   const setOn = useCallback((on: boolean) => {
@@ -244,11 +343,14 @@ export function usePad(songKey: string | null | undefined) {
   return {
     on: settings.on,
     volume: settings.volume,
+    tone: settings.tone,
     playable,
     audioRunning,
     supported: !!audioContextClass(),
     setOn,
     setVolume: (volume: number) => setSettings(s => ({ ...s, volume })),
+    setTone: (patch: Partial<PadTone>) => setSettings(s => ({ ...s, tone: { ...s.tone, ...patch } })),
+    resetTone: () => setSettings(s => ({ ...s, tone: DEFAULT_TONE })),
     unlock,
   };
 }
