@@ -86,8 +86,8 @@ function removeSessionItem(key: string): void {
 }
 
 const SEARCH_FIELDS = {
-  browse: ['query', 'lang', 'tags', 'show_filters', 'page'],
-  mysongs: ['query', 'page'],
+  browse: ['query', 'lang', 'tags', 'show_filters', 'sort', 'page'],
+  mysongs: ['query', 'sort', 'page'],
   publicsetlists: ['query', 'date_from', 'date_to', 'show_dates', 'page'],
   setlists: ['query', 'date_from', 'date_to', 'show_dates', 'page'],
 } as const;

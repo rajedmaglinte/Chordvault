@@ -62,17 +62,17 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
+        "id": 1,
+        "title": "Grace",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": null,
-        "language": "zh",
+        "tags": "worship,hymn",
+        "language": "en",
         "visibility": "public",
         "created_at": "<time>",
         "updated_at": "<time>",
-        "version_count": 1,
+        "version_count": 2,
         "recommended": 0
       },
       {
@@ -90,17 +90,17 @@ exports[`API responses match the recorded contract 1`] = `
         "recommended": 0
       },
       {
-        "id": 1,
-        "title": "Grace",
+        "id": 6,
+        "title": "恩典",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": "worship,hymn",
-        "language": "en",
+        "tags": null,
+        "language": "zh",
         "visibility": "public",
         "created_at": "<time>",
         "updated_at": "<time>",
-        "version_count": 2,
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -124,20 +124,6 @@ exports[`API responses match the recorded contract 1`] = `
         "recommended": 0
       },
       {
-        "id": 4,
-        "title": "Morning",
-        "artist": "Writer",
-        "key": "",
-        "bpm": 90,
-        "tags": "praise",
-        "language": "en",
-        "visibility": "public",
-        "created_at": "<time>",
-        "updated_at": "<time>",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
         "id": 3,
         "title": "Grace Live",
         "artist": "Writer",
@@ -149,6 +135,20 @@ exports[`API responses match the recorded contract 1`] = `
         "created_at": "<time>",
         "updated_at": "<time>",
         "version_count": 2,
+        "recommended": 0
+      },
+      {
+        "id": 4,
+        "title": "Morning",
+        "artist": "Writer",
+        "key": "",
+        "bpm": 90,
+        "tags": "praise",
+        "language": "en",
+        "visibility": "public",
+        "created_at": "<time>",
+        "updated_at": "<time>",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -176,17 +176,17 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 6,
-          "title": "恩典",
+          "id": 1,
+          "title": "Grace",
           "artist": "Writer",
           "key": "",
           "bpm": null,
-          "tags": null,
-          "language": "zh",
+          "tags": "worship,hymn",
+          "language": "en",
           "visibility": "public",
           "created_at": "<time>",
           "updated_at": "<time>",
-          "version_count": 1,
+          "version_count": 2,
           "recommended": 0
         },
         {
@@ -230,17 +230,17 @@ exports[`API responses match the recorded contract 1`] = `
           "recommended": 0
         },
         {
-          "id": 4,
-          "title": "Morning",
+          "id": 3,
+          "title": "Grace Live",
           "artist": "Writer",
           "key": "",
-          "bpm": 90,
-          "tags": "praise",
+          "bpm": null,
+          "tags": "hymn",
           "language": "en",
           "visibility": "public",
           "created_at": "<time>",
           "updated_at": "<time>",
-          "version_count": 1,
+          "version_count": 2,
           "recommended": 0
         }
       ],
@@ -418,20 +418,6 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 4,
-        "title": "Morning",
-        "artist": "Writer",
-        "key": "",
-        "bpm": 90,
-        "tags": "praise",
-        "language": "en",
-        "visibility": "public",
-        "created_at": "<time>",
-        "updated_at": "<time>",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
         "id": 3,
         "title": "Grace Live",
         "artist": "Writer",
@@ -443,6 +429,20 @@ exports[`API responses match the recorded contract 1`] = `
         "created_at": "<time>",
         "updated_at": "<time>",
         "version_count": 2,
+        "recommended": 0
+      },
+      {
+        "id": 4,
+        "title": "Morning",
+        "artist": "Writer",
+        "key": "",
+        "bpm": 90,
+        "tags": "praise",
+        "language": "en",
+        "visibility": "public",
+        "created_at": "<time>",
+        "updated_at": "<time>",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -539,17 +539,17 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
+        "id": 3,
+        "title": "Grace Live",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": null,
-        "language": "zh",
+        "tags": "hymn",
+        "language": "en",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "alice",
-        "version_count": 1,
+        "username": "bob",
+        "version_count": 2,
         "recommended": 0
       },
       {
@@ -567,17 +567,17 @@ exports[`API responses match the recorded contract 1`] = `
         "recommended": 0
       },
       {
-        "id": 3,
-        "title": "Grace Live",
+        "id": 6,
+        "title": "恩典",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": "hymn",
-        "language": "en",
+        "tags": null,
+        "language": "zh",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "bob",
-        "version_count": 2,
+        "username": "alice",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -587,17 +587,17 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
+        "id": 3,
+        "title": "Grace Live",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": null,
-        "language": "zh",
+        "tags": "hymn",
+        "language": "en",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "alice",
-        "version_count": 1,
+        "username": "bob",
+        "version_count": 2,
         "recommended": 0
       },
       {
@@ -615,17 +615,17 @@ exports[`API responses match the recorded contract 1`] = `
         "recommended": 0
       },
       {
-        "id": 3,
-        "title": "Grace Live",
+        "id": 6,
+        "title": "恩典",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": "hymn",
-        "language": "en",
+        "tags": null,
+        "language": "zh",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "bob",
-        "version_count": 2,
+        "username": "alice",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -635,17 +635,17 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
+        "id": 3,
+        "title": "Grace Live",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": null,
-        "language": "zh",
+        "tags": "hymn",
+        "language": "en",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "alice",
-        "version_count": 1,
+        "username": "bob",
+        "version_count": 2,
         "recommended": 0
       },
       {
@@ -663,17 +663,17 @@ exports[`API responses match the recorded contract 1`] = `
         "recommended": 0
       },
       {
-        "id": 3,
-        "title": "Grace Live",
+        "id": 6,
+        "title": "恩典",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": "hymn",
-        "language": "en",
+        "tags": null,
+        "language": "zh",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "bob",
-        "version_count": 2,
+        "username": "alice",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -683,17 +683,17 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
+        "id": 3,
+        "title": "Grace Live",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": null,
-        "language": "zh",
+        "tags": "hymn",
+        "language": "en",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "alice",
-        "version_count": 1,
+        "username": "bob",
+        "version_count": 2,
         "recommended": 0
       },
       {
@@ -711,17 +711,17 @@ exports[`API responses match the recorded contract 1`] = `
         "recommended": 0
       },
       {
-        "id": 3,
-        "title": "Grace Live",
+        "id": 6,
+        "title": "恩典",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": "hymn",
-        "language": "en",
+        "tags": null,
+        "language": "zh",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "bob",
-        "version_count": 2,
+        "username": "alice",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -731,17 +731,17 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
+        "id": 3,
+        "title": "Grace Live",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": null,
-        "language": "zh",
+        "tags": "hymn",
+        "language": "en",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "alice",
-        "version_count": 1,
+        "username": "bob",
+        "version_count": 2,
         "recommended": 0
       },
       {
@@ -759,17 +759,17 @@ exports[`API responses match the recorded contract 1`] = `
         "recommended": 0
       },
       {
-        "id": 3,
-        "title": "Grace Live",
+        "id": 6,
+        "title": "恩典",
         "artist": "Writer",
         "key": "",
         "bpm": null,
-        "tags": "hymn",
-        "language": "en",
+        "tags": null,
+        "language": "zh",
         "visibility": "public",
         "updated_at": "<time>",
-        "username": "bob",
-        "version_count": 2,
+        "username": "alice",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -780,17 +780,17 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 3,
-          "title": "Grace Live",
+          "id": 6,
+          "title": "恩典",
           "artist": "Writer",
           "key": "",
           "bpm": null,
-          "tags": "hymn",
-          "language": "en",
+          "tags": null,
+          "language": "zh",
           "visibility": "public",
           "updated_at": "<time>",
-          "username": "bob",
-          "version_count": 2,
+          "username": "alice",
+          "version_count": 1,
           "recommended": 0
         }
       ],
@@ -806,17 +806,17 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 3,
-          "title": "Grace Live",
+          "id": 6,
+          "title": "恩典",
           "artist": "Writer",
           "key": "",
           "bpm": null,
-          "tags": "hymn",
-          "language": "en",
+          "tags": null,
+          "language": "zh",
           "visibility": "public",
           "updated_at": "<time>",
-          "username": "bob",
-          "version_count": 2,
+          "username": "alice",
+          "version_count": 1,
           "recommended": 0
         }
       ],
@@ -832,17 +832,17 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 3,
-          "title": "Grace Live",
+          "id": 6,
+          "title": "恩典",
           "artist": "Writer",
           "key": "",
           "bpm": null,
-          "tags": "hymn",
-          "language": "en",
+          "tags": null,
+          "language": "zh",
           "visibility": "public",
           "updated_at": "<time>",
-          "username": "bob",
-          "version_count": 2,
+          "username": "alice",
+          "version_count": 1,
           "recommended": 0
         }
       ],
@@ -858,17 +858,17 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 3,
-          "title": "Grace Live",
+          "id": 6,
+          "title": "恩典",
           "artist": "Writer",
           "key": "",
           "bpm": null,
-          "tags": "hymn",
-          "language": "en",
+          "tags": null,
+          "language": "zh",
           "visibility": "public",
           "updated_at": "<time>",
-          "username": "bob",
-          "version_count": 2,
+          "username": "alice",
+          "version_count": 1,
           "recommended": 0
         }
       ],
@@ -884,17 +884,17 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 3,
-          "title": "Grace Live",
+          "id": 6,
+          "title": "恩典",
           "artist": "Writer",
           "key": "",
           "bpm": null,
-          "tags": "hymn",
-          "language": "en",
+          "tags": null,
+          "language": "zh",
           "visibility": "public",
           "updated_at": "<time>",
-          "username": "bob",
-          "version_count": 2,
+          "username": "alice",
+          "version_count": 1,
           "recommended": 0
         }
       ],
@@ -1009,18 +1009,6 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
-        "artist": "Writer",
-        "key": "",
-        "bpm": null,
-        "tags": null,
-        "language": "zh",
-        "updated_at": "<time>",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
         "id": 1,
         "title": "Grace",
         "artist": "Writer",
@@ -1030,6 +1018,18 @@ exports[`API responses match the recorded contract 1`] = `
         "language": "en",
         "updated_at": "<time>",
         "version_count": 2,
+        "recommended": 0
+      },
+      {
+        "id": 6,
+        "title": "恩典",
+        "artist": "Writer",
+        "key": "",
+        "bpm": null,
+        "tags": null,
+        "language": "zh",
+        "updated_at": "<time>",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -1039,18 +1039,6 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
-        "artist": "Writer",
-        "key": "",
-        "bpm": null,
-        "tags": null,
-        "language": "zh",
-        "updated_at": "<time>",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
         "id": 1,
         "title": "Grace",
         "artist": "Writer",
@@ -1060,6 +1048,18 @@ exports[`API responses match the recorded contract 1`] = `
         "language": "en",
         "updated_at": "<time>",
         "version_count": 2,
+        "recommended": 0
+      },
+      {
+        "id": 6,
+        "title": "恩典",
+        "artist": "Writer",
+        "key": "",
+        "bpm": null,
+        "tags": null,
+        "language": "zh",
+        "updated_at": "<time>",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -1069,18 +1069,6 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
-        "artist": "Writer",
-        "key": "",
-        "bpm": null,
-        "tags": null,
-        "language": "zh",
-        "updated_at": "<time>",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
         "id": 1,
         "title": "Grace",
         "artist": "Writer",
@@ -1090,6 +1078,18 @@ exports[`API responses match the recorded contract 1`] = `
         "language": "en",
         "updated_at": "<time>",
         "version_count": 2,
+        "recommended": 0
+      },
+      {
+        "id": 6,
+        "title": "恩典",
+        "artist": "Writer",
+        "key": "",
+        "bpm": null,
+        "tags": null,
+        "language": "zh",
+        "updated_at": "<time>",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -1099,18 +1099,6 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
-        "artist": "Writer",
-        "key": "",
-        "bpm": null,
-        "tags": null,
-        "language": "zh",
-        "updated_at": "<time>",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
         "id": 1,
         "title": "Grace",
         "artist": "Writer",
@@ -1120,6 +1108,18 @@ exports[`API responses match the recorded contract 1`] = `
         "language": "en",
         "updated_at": "<time>",
         "version_count": 2,
+        "recommended": 0
+      },
+      {
+        "id": 6,
+        "title": "恩典",
+        "artist": "Writer",
+        "key": "",
+        "bpm": null,
+        "tags": null,
+        "language": "zh",
+        "updated_at": "<time>",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -1129,18 +1129,6 @@ exports[`API responses match the recorded contract 1`] = `
     "status": 200,
     "body": [
       {
-        "id": 6,
-        "title": "恩典",
-        "artist": "Writer",
-        "key": "",
-        "bpm": null,
-        "tags": null,
-        "language": "zh",
-        "updated_at": "<time>",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
         "id": 1,
         "title": "Grace",
         "artist": "Writer",
@@ -1150,6 +1138,18 @@ exports[`API responses match the recorded contract 1`] = `
         "language": "en",
         "updated_at": "<time>",
         "version_count": 2,
+        "recommended": 0
+      },
+      {
+        "id": 6,
+        "title": "恩典",
+        "artist": "Writer",
+        "key": "",
+        "bpm": null,
+        "tags": null,
+        "language": "zh",
+        "updated_at": "<time>",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -1160,15 +1160,15 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 4,
-          "title": "Morning",
+          "id": 3,
+          "title": "Grace Live",
           "artist": "Writer",
           "key": "",
-          "bpm": 90,
-          "tags": "praise",
+          "bpm": null,
+          "tags": "hymn",
           "language": "en",
           "updated_at": "<time>",
-          "version_count": 1,
+          "version_count": 2,
           "recommended": 0
         }
       ],
@@ -1184,15 +1184,15 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 4,
-          "title": "Morning",
+          "id": 3,
+          "title": "Grace Live",
           "artist": "Writer",
           "key": "",
-          "bpm": 90,
-          "tags": "praise",
+          "bpm": null,
+          "tags": "hymn",
           "language": "en",
           "updated_at": "<time>",
-          "version_count": 1,
+          "version_count": 2,
           "recommended": 0
         }
       ],
@@ -1208,15 +1208,15 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 4,
-          "title": "Morning",
+          "id": 3,
+          "title": "Grace Live",
           "artist": "Writer",
           "key": "",
-          "bpm": 90,
-          "tags": "praise",
+          "bpm": null,
+          "tags": "hymn",
           "language": "en",
           "updated_at": "<time>",
-          "version_count": 1,
+          "version_count": 2,
           "recommended": 0
         }
       ],
@@ -1232,15 +1232,15 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 4,
-          "title": "Morning",
+          "id": 3,
+          "title": "Grace Live",
           "artist": "Writer",
           "key": "",
-          "bpm": 90,
-          "tags": "praise",
+          "bpm": null,
+          "tags": "hymn",
           "language": "en",
           "updated_at": "<time>",
-          "version_count": 1,
+          "version_count": 2,
           "recommended": 0
         }
       ],
@@ -1256,15 +1256,15 @@ exports[`API responses match the recorded contract 1`] = `
     "body": {
       "songs": [
         {
-          "id": 4,
-          "title": "Morning",
+          "id": 3,
+          "title": "Grace Live",
           "artist": "Writer",
           "key": "",
-          "bpm": 90,
-          "tags": "praise",
+          "bpm": null,
+          "tags": "hymn",
           "language": "en",
           "updated_at": "<time>",
-          "version_count": 1,
+          "version_count": 2,
           "recommended": 0
         }
       ],
@@ -7382,17 +7382,17 @@ exports[`API responses match the recorded contract 5`] = `
     "status": 200,
     "body": [
       {
-        "id": 9,
-        "title": "Tempo",
+        "id": 1,
+        "title": "Grace",
         "artist": "",
-        "key": "",
+        "key": "D",
         "bpm": null,
         "tags": null,
         "language": "",
         "visibility": "public",
         "created_at": "<time>",
         "updated_at": "<time>",
-        "version_count": 1,
+        "version_count": 3,
         "recommended": 0
       },
       {
@@ -7404,20 +7404,6 @@ exports[`API responses match the recorded contract 5`] = `
         "tags": "worship,kids",
         "language": "",
         "visibility": "private",
-        "created_at": "<time>",
-        "updated_at": "<time>",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
-        "id": 6,
-        "title": "恩典",
-        "artist": "Writer",
-        "key": "",
-        "bpm": null,
-        "tags": null,
-        "language": "zh",
-        "visibility": "public",
         "created_at": "<time>",
         "updated_at": "<time>",
         "version_count": 1,
@@ -7438,17 +7424,31 @@ exports[`API responses match the recorded contract 5`] = `
         "recommended": 0
       },
       {
-        "id": 1,
-        "title": "Grace",
+        "id": 9,
+        "title": "Tempo",
         "artist": "",
-        "key": "D",
+        "key": "",
         "bpm": null,
         "tags": null,
         "language": "",
         "visibility": "public",
         "created_at": "<time>",
         "updated_at": "<time>",
-        "version_count": 3,
+        "version_count": 1,
+        "recommended": 0
+      },
+      {
+        "id": 6,
+        "title": "恩典",
+        "artist": "Writer",
+        "key": "",
+        "bpm": null,
+        "tags": null,
+        "language": "zh",
+        "visibility": "public",
+        "created_at": "<time>",
+        "updated_at": "<time>",
+        "version_count": 1,
         "recommended": 0
       }
     ]
@@ -7492,8 +7492,8 @@ exports[`API responses match the recorded contract 5`] = `
     "status": 200,
     "body": [
       {
-        "id": 13,
-        "title": "Imp",
+        "id": 11,
+        "title": "Admin copy",
         "artist": "",
         "key": "",
         "bpm": null,
@@ -7506,8 +7506,8 @@ exports[`API responses match the recorded contract 5`] = `
         "recommended": 0
       },
       {
-        "id": 11,
-        "title": "Admin copy",
+        "id": 13,
+        "title": "Imp",
         "artist": "",
         "key": "",
         "bpm": null,
@@ -7545,6 +7545,20 @@ exports[`API responses match the recorded contract 5`] = `
         "recommended": 0
       },
       {
+        "id": 4,
+        "title": "Morning",
+        "artist": "",
+        "key": "G",
+        "bpm": null,
+        "tags": null,
+        "language": "",
+        "visibility": "public",
+        "updated_at": "<time>",
+        "username": "bob",
+        "version_count": 1,
+        "recommended": 0
+      },
+      {
         "id": 9,
         "title": "Tempo",
         "artist": "",
@@ -7569,20 +7583,6 @@ exports[`API responses match the recorded contract 5`] = `
         "visibility": "public",
         "updated_at": "<time>",
         "username": "alice",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
-        "id": 4,
-        "title": "Morning",
-        "artist": "",
-        "key": "G",
-        "bpm": null,
-        "tags": null,
-        "language": "",
-        "visibility": "public",
-        "updated_at": "<time>",
-        "username": "bob",
         "version_count": 1,
         "recommended": 0
       }
@@ -7607,6 +7607,20 @@ exports[`API responses match the recorded contract 5`] = `
         "recommended": 0
       },
       {
+        "id": 4,
+        "title": "Morning",
+        "artist": "",
+        "key": "G",
+        "bpm": null,
+        "tags": null,
+        "language": "",
+        "visibility": "public",
+        "updated_at": "<time>",
+        "username": "bob",
+        "version_count": 1,
+        "recommended": 0
+      },
+      {
         "id": 9,
         "title": "Tempo",
         "artist": "",
@@ -7631,20 +7645,6 @@ exports[`API responses match the recorded contract 5`] = `
         "visibility": "public",
         "updated_at": "<time>",
         "username": "alice",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
-        "id": 4,
-        "title": "Morning",
-        "artist": "",
-        "key": "G",
-        "bpm": null,
-        "tags": null,
-        "language": "",
-        "visibility": "public",
-        "updated_at": "<time>",
-        "username": "bob",
         "version_count": 1,
         "recommended": 0
       }
@@ -7669,6 +7669,20 @@ exports[`API responses match the recorded contract 5`] = `
         "recommended": 0
       },
       {
+        "id": 4,
+        "title": "Morning",
+        "artist": "",
+        "key": "G",
+        "bpm": null,
+        "tags": null,
+        "language": "",
+        "visibility": "public",
+        "updated_at": "<time>",
+        "username": "bob",
+        "version_count": 1,
+        "recommended": 0
+      },
+      {
         "id": 9,
         "title": "Tempo",
         "artist": "",
@@ -7693,20 +7707,6 @@ exports[`API responses match the recorded contract 5`] = `
         "visibility": "public",
         "updated_at": "<time>",
         "username": "alice",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
-        "id": 4,
-        "title": "Morning",
-        "artist": "",
-        "key": "G",
-        "bpm": null,
-        "tags": null,
-        "language": "",
-        "visibility": "public",
-        "updated_at": "<time>",
-        "username": "bob",
         "version_count": 1,
         "recommended": 0
       }
@@ -7731,6 +7731,20 @@ exports[`API responses match the recorded contract 5`] = `
         "recommended": 0
       },
       {
+        "id": 4,
+        "title": "Morning",
+        "artist": "",
+        "key": "G",
+        "bpm": null,
+        "tags": null,
+        "language": "",
+        "visibility": "public",
+        "updated_at": "<time>",
+        "username": "bob",
+        "version_count": 1,
+        "recommended": 0
+      },
+      {
         "id": 9,
         "title": "Tempo",
         "artist": "",
@@ -7755,20 +7769,6 @@ exports[`API responses match the recorded contract 5`] = `
         "visibility": "public",
         "updated_at": "<time>",
         "username": "alice",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
-        "id": 4,
-        "title": "Morning",
-        "artist": "",
-        "key": "G",
-        "bpm": null,
-        "tags": null,
-        "language": "",
-        "visibility": "public",
-        "updated_at": "<time>",
-        "username": "bob",
         "version_count": 1,
         "recommended": 0
       }
@@ -7793,6 +7793,20 @@ exports[`API responses match the recorded contract 5`] = `
         "recommended": 0
       },
       {
+        "id": 4,
+        "title": "Morning",
+        "artist": "",
+        "key": "G",
+        "bpm": null,
+        "tags": null,
+        "language": "",
+        "visibility": "public",
+        "updated_at": "<time>",
+        "username": "bob",
+        "version_count": 1,
+        "recommended": 0
+      },
+      {
         "id": 9,
         "title": "Tempo",
         "artist": "",
@@ -7817,20 +7831,6 @@ exports[`API responses match the recorded contract 5`] = `
         "visibility": "public",
         "updated_at": "<time>",
         "username": "alice",
-        "version_count": 1,
-        "recommended": 0
-      },
-      {
-        "id": 4,
-        "title": "Morning",
-        "artist": "",
-        "key": "G",
-        "bpm": null,
-        "tags": null,
-        "language": "",
-        "visibility": "public",
-        "updated_at": "<time>",
-        "username": "bob",
         "version_count": 1,
         "recommended": 0
       }

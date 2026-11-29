@@ -25,8 +25,12 @@ export interface OfflineState {
   songCount: number;
   setlistCount: number;
 }
+/** Song list order: A to Z (default), Z to A, or most recently added/changed first. */
+export type SongSort = 'az' | 'za' | 'recent';
+
 export interface LibraryQuery {
   q?: string;
+  sort?: SongSort;
   language?: string;
   tags?: string[];
   page?: number;

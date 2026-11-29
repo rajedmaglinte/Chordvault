@@ -1,3 +1,4 @@
+import { SongSortSelect, asSongSort } from '../components/SongSortSelect';
 import { Button, NativeSelect, Box, Title, Text, Group, Flex } from '@mantine/core';
 import { useLibraryRead } from '../hooks/useLibraryRead';
 import { useOffline } from '../context/OfflineContext';
@@ -33,14 +34,16 @@ export function BrowseView({ navigate }: BrowseViewProps) {
   const [query, setQuery, saveQuery] = useSessionField(searchKey('browse', 'query'));
   const [langFilter, setLangFilter, saveLangFilter] = useSessionField(searchKey('browse', 'lang'));
   const [savedTagFilter, saveTagFilter] = useSearchSessionValue(searchKey('browse', 'tags'));
+  const [sortValue, setSortValue, saveSort] = useSessionField(searchKey('browse', 'sort'));
+  const sort = asSongSort(sortValue);
   const [tagFilter, setTagFilter] = useState(() => splitTags(savedTagFilter));
-  const filters = { q: query, language: langFilter, tags: tagFilter };
+  const filters = { q: query, language: langFilter, tags: tagFilter, sort };
   const hasFilters = Boolean(langFilter || tagFilter.length);
   const [showFilters, toggleFilters] = useSessionToggle(searchKey('browse', 'show_filters'));
   const { items: songs, page, totalPages, loaded, loadError, search, refine, clear, goToPage } = usePaginatedSearch({
     pageKey: searchKey('browse', 'page'), listKey: 'songs', fetchPage: querySongs,
     filters, setQuery,
-    persist: ({ q = '', language = '', tags = [] }) => { saveQuery(q); saveLangFilter(language); saveTagFilter(tags.join(',')); },
+    persist: ({ q = '', language = '', tags = [], sort: s = 'az' }) => { saveQuery(q); saveLangFilter(language); saveTagFilter(tags.join(',')); saveSort(s); },
   });
 
   const showHero = !user && !query && !hasFilters && !loadError && loaded && songs.length === 0 && page === 1;
@@ -84,6 +87,7 @@ export function BrowseView({ navigate }: BrowseViewProps) {
               <TagFilter value={tagFilter} onChange={next => { setTagFilter(next); refine({ tags: next }); }} />
             </Flex>
           )}
+          <SongSortSelect value={sort} onChange={s => { setSortValue(s); refine({ sort: s }); }} />
           <CardGrid>
             {!loadError && loaded && songs.length === 0 ? (
               <EmptyState icon={<IconSearch size={56} aria-hidden />} text={t('songs.noPublicSongs')} />

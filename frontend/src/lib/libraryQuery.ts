@@ -7,6 +7,7 @@ export function libraryQueryString(query: LibraryQuery) {
   if (query.tags?.length) params.set('tags', query.tags.join(','));
   if (query.dateFrom) params.set('date_from', query.dateFrom);
   if (query.dateTo) params.set('date_to', query.dateTo);
+  if (query.sort && query.sort !== 'az') params.set('sort', query.sort);
   params.set('page', String(query.page || 1));
   params.set('limit', String(query.limit || 20));
   return `?${params.toString().replace(/\+/g, '%20')}`;

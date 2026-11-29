@@ -144,7 +144,7 @@ it('filters offline songs by any picked tag, by exact name', async () => {
   data.catalog[0].tags = 'christmas,worship';
   data.catalog[2].tags = 'kids';
   await save(data);
-  const ids = async (tags: string[]) => (await library.querySongs(1, { tags })).songs.map(s => s.id);
+  const ids = async (tags: string[]) => (await library.querySongs(1, { tags, sort: 'recent' })).songs.map(s => s.id);
   expect(await ids(['kids', 'christmas'])).toEqual([3, 1]);
   expect(await ids(['christ'])).toEqual([]);
   // Unfiltered, family 1 shows its newest row (id 2); filtered, only id 1 carries the tag.
@@ -176,7 +176,7 @@ it('picks the newest, then highest id, version on equal score and orders familie
   data.catalog.push({ ...data.catalog[0], id: 4, familyId: 1, parent_id: 1, updated_at: '2026-01-02' });
   await save(data);
   expect((await library.querySongs(1, { q: 'amazing' })).songs.map(s => s.id)).toEqual([4]);
-  expect((await library.querySongs(1, {})).songs.map(s => s.id)).toEqual([3, 4]);
+  expect((await library.querySongs(1, { sort: 'recent' })).songs.map(s => s.id)).toEqual([3, 4]);
 });
 
 it('pages like the server: a page past the end is empty and no rows means no pages', async () => {
@@ -201,4 +201,12 @@ it('ranks a pinyin hit above short words that only appear inside newer lyrics', 
   data.catalog.push({ ...meta, search: { title: ['morning praise'], artist: ['anonymous'], lyrics: ['flexible'], pinyin: 'morningpraiseanonymous' } });
   await save(data);
   expect((await library.querySongs(1, { q: 'xi le' })).songs.map(s => s.id)).toEqual([3, 4]);
+});
+
+it('lists offline songs A to Z by default, like the server, or Z to A', async () => {
+  await save(snapshot());
+  const titles = async (sort?: 'za') => (await library.querySongs(1, sort ? { sort } : {})).songs.map(s => s.title);
+  const az = await titles();
+  expect(az).toEqual([...az].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })));
+  expect(await titles('za')).toEqual([...az].reverse());
 });

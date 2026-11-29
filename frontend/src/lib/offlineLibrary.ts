@@ -160,7 +160,12 @@ export function createOfflineLibrary(name = 'chordvault-offline') {
         groups.set(row.familyId, { row, score, familyUpdated });
       } else previous.familyUpdated = familyUpdated;
     });
-    const results = [...groups.values()].sort((a, b) => b.score - a.score || b.familyUpdated.localeCompare(a.familyUpdated) || b.row.id - a.row.id);
+    // Same order as the server: search relevance, then A to Z (default), Z to A, or most recent.
+    const byTitle = (a: { row: CatalogSong }, b: { row: CatalogSong }) =>
+      a.row.title.localeCompare(b.row.title, undefined, { sensitivity: 'base' }) || a.row.id - b.row.id;
+    const results = [...groups.values()].sort((a, b) => b.score - a.score || (
+      query.sort === 'recent' ? b.familyUpdated.localeCompare(a.familyUpdated) || b.row.id - a.row.id
+        : query.sort === 'za' ? byTitle(b, a) : byTitle(a, b)));
     const { meta, rows } = page(results, query);
     const songs: SongListItem[] = rows.map(({ row }) => {
       const { search: _, familyId, ...metadata } = row;

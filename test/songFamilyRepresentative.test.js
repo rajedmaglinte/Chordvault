@@ -26,7 +26,12 @@ test('equal score and equal time pick the higher id', () => {
 });
 
 test('without a query the newest version represents the family', () => {
-  const ids = Song.listPublic({}).map(r => r.id);
+  const ids = Song.listPublic({ sort: 'recent' }).map(r => r.id);
   assert.ok(ids.includes(lyricOnly) && !ids.includes(root));
   assert.deepEqual(ids, [tieVersion, lyricOnly, single]);
+});
+
+test('songs are listed A to Z by default, or Z to A', () => {
+  assert.deepEqual(Song.listPublic({}).map(r => r.title), ['Other Words', 'Quillon Tie', 'Zephyr Song']);
+  assert.deepEqual(Song.listPublic({ sort: 'za' }).map(r => r.title), ['Zephyr Song', 'Quillon Tie', 'Other Words']);
 });

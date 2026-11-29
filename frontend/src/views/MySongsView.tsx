@@ -1,3 +1,4 @@
+import { SongSortSelect, asSongSort } from '../components/SongSortSelect';
 import { Button, Group } from '@mantine/core';
 import { useLibraryRead } from '../hooks/useLibraryRead';
 import { useOffline } from '../context/OfflineContext';
@@ -27,11 +28,13 @@ export function MySongsView({ navigate }: MySongsViewProps) {
   const { readOnly } = useOffline();
   const { querySongs } = useLibraryRead();
   const [query, setQuery, saveQuery] = useSessionField(searchKey('mysongs', 'query'));
+  const [sortValue, setSortValue, saveSort] = useSessionField(searchKey('mysongs', 'sort'));
+  const sort = asSongSort(sortValue);
   const fetchOwnSongs = useCallback((filters: LibraryQuery) => querySongs({ ...filters, q: filters.q?.trim(), own: true }), [querySongs]);
-  const { items: songs, page, totalPages, loaded, loadError, search, clear, goToPage } = usePaginatedSearch({
+  const { items: songs, page, totalPages, loaded, loadError, search, refine, clear, goToPage } = usePaginatedSearch({
     pageKey: searchKey('mysongs', 'page'), listKey: 'songs', fetchPage: fetchOwnSongs,
-    filters: { q: query }, setQuery,
-    persist: ({ q = '' }) => saveQuery(q),
+    filters: { q: query, sort }, setQuery,
+    persist: ({ q = '', sort: s = 'az' }) => { saveQuery(q); saveSort(s); },
   });
 
   return (
@@ -45,6 +48,7 @@ export function MySongsView({ navigate }: MySongsViewProps) {
         <Button variant="default" size="sm" onClick={search}>{t('songs.search')}</Button>
         <Button size="sm" w={{ base: '100%', xs: 'auto' }} leftSection={<IconPlus size={16} aria-hidden />} disabled={readOnly} onClick={() => navigate('song-edit')}>{t('songs.newSong')}</Button>
       </SearchRow>
+      <SongSortSelect value={sort} onChange={s => { setSortValue(s); refine({ sort: s }); }} />
       <CardGrid>
         {!loadError && loaded && songs.length === 0 ? (
           <EmptyState
