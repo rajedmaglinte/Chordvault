@@ -158,15 +158,11 @@ export function SongView({ songId, navigate }: SongViewProps) {
                 {t('songView.edit')}
               </Button>
             )}
+            {/* Anyone signed in can make their own version; it is public at once, no approval needed. */}
             {user && !isOwner && song.visibility !== VISIBILITY.PRIVATE && (
-              <>
-                <Button disabled={readOnly} variant="default" size="xs" leftSection={<IconPlus size={14} aria-hidden />} onClick={() => navigate('song-edit', { id: String(song.id) })}>
-                  {t('songEdit.createVersion')}
-                </Button>
-                <Button variant="default" size="xs" disabled={readOnly} leftSection={<IconPencil size={14} aria-hidden />} onClick={() => navigate('correction', { id: String(song.id) })}>
-                  Correction
-                </Button>
-              </>
+              <Button disabled={readOnly} variant="default" size="xs" leftSection={<IconPencil size={14} aria-hidden />} onClick={() => navigate('song-edit', { id: String(song.id) })}>
+                {t('songEdit.createVersion')}
+              </Button>
             )}
             <Button variant="default" size="xs" disabled={readOnly} leftSection={<IconPlus size={14} aria-hidden />} onClick={addToSetlist.open}>
               {t('songView.addToSetlist')}
