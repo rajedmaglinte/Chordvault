@@ -144,7 +144,8 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
   const syncedMetroKey = useRef('');
   useEffect(() => {
     if (!remoteMetro) {
-      if (syncedMetroKey.current && metronome.running) metronome.stop();
+      // While following, this phone clicks only with the leader.
+      if ((syncedMetroKey.current || followerLive) && metronome.running) metronome.stop();
       syncedMetroKey.current = '';
       return;
     }
@@ -152,16 +153,42 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
     syncedMetroKey.current = remoteMetroKey;
     metronome.startAt(live.toLocalTime(remoteMetro.startedAt), remoteMetro.bpm, remoteMetro.beats);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the leader's metronome, not on every update
-  }, [remoteMetroKey, metronome.running, index]);
+  }, [remoteMetroKey, metronome.running, index, followerLive]);
+  // On by default: the metronome runs on every song of the setlist without a tap (the leader's, or
+  // your own when not following). "Metronome on this phone" in Settings silences it on one phone
+  // only; a leader who silences theirs still sends the beat to everyone. The button stops it for
+  // the current song; the next song starts it again.
+  const [stoppedFor, setStoppedFor] = useState<number | string | null>(null);
+  const autoMetronome = metronome.supported && !followerLive && !editing && !!entry && !entry.is_private_placeholder;
+  const entryId = entry?.entry_id;
+  useEffect(() => {
+    if (!autoMetronome || metronome.running || stoppedFor === entryId) return;
+    metronome.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- start once per song / after each stop
+  }, [autoMetronome, metronome.running, stoppedFor, entryId]);
+  // Started before the phone allowed sound: restart when it does, so the beat sent to the team
+  // matches the clicks heard here.
+  const audioWasRunning = useRef(metronome.audioRunning);
+  useEffect(() => {
+    const nowRunning = metronome.audioRunning;
+    if (nowRunning && !audioWasRunning.current && autoMetronome && metronome.running) metronome.start();
+    audioWasRunning.current = nowRunning;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when sound becomes available
+  }, [metronome.audioRunning]);
+  const toggleOwnMetronome = useCallback(() => {
+    if (metronome.running) { setStoppedFor(entryId ?? null); metronome.stop(); }
+    else { setStoppedFor(null); metronome.start(); }
+  }, [metronome, entryId]);
+
   // Phones play sound only after a tap on the page: the first tap anywhere turns it on.
   const { unlock: unlockAudio } = metronome;
   useEffect(() => {
-    if (!followerLive || metronome.audioRunning) return;
+    if (!metronome.supported || metronome.audioRunning) return;
     const onGesture = () => unlockAudio();
     window.addEventListener('pointerdown', onGesture, true);
     window.addEventListener('keydown', onGesture, true);
     return () => { window.removeEventListener('pointerdown', onGesture, true); window.removeEventListener('keydown', onGesture, true); };
-  }, [followerLive, metronome.audioRunning, unlockAudio]);
+  }, [metronome.supported, metronome.audioRunning, unlockAudio]);
   const toggleFollowerSound = useCallback(() => {
     if (!metronome.audioRunning) { metronome.unlock(); if (!metronome.sound) metronome.setSound(true); return; }
     metronome.setSound(!metronome.sound);
@@ -399,7 +426,7 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
         bpm={entry.bpm} youtubeUrl={hideYt ? null : entry.youtube_url} onEdit={editSong}
         metronome={followerLive
           ? <MetronomeControl m={metronome} follow={{ on: metronome.sound, audioReady: metronome.audioRunning, leaderPlaying: !!remoteMetro, onToggle: toggleFollowerSound }} />
-          : <MetronomeControl m={metronome} />} />
+          : <MetronomeControl m={{ ...metronome, toggle: toggleOwnMetronome }} />} />
       {layout === 'desktop' && hasLive && <div className="live-desktop" data-no-swipe>{liveBar}{sectionBar}</div>}
 
 

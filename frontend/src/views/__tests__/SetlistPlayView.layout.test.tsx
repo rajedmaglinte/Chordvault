@@ -70,16 +70,21 @@ describe('playback layouts', () => {
     expect(await screen.findByRole('button', { name: 'Multi-column layout' })).toBeInTheDocument();
   });
 
-  it('phone: the metronome shows only for songs whose tempo was set in the setlist', () => {
+  it('phone: the metronome is on by default for every song; the button stops it for this song only', () => {
     layout.current = 'phone';
-    const { unmount } = render(<SetlistPlayView setlistId={1} navigate={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /metronome/i })).toBeNull();
-    unmount();
-    (window as unknown as { AudioContext: unknown }).AudioContext = class {};
-    const player = (useSetlistPlayer as Mock)();
-    (useSetlistPlayer as Mock).mockReturnValue({ ...player, entry: { ...player.entry, metronome_bpm: 74 } });
+    class FakeAudio {
+      currentTime = 0; state = 'running'; destination = {}; onstatechange: (() => void) | null = null;
+      resume() { return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+      createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (d: unknown) => d }; }
+      createOscillator() { return { frequency: { value: 0 }, connect: (g: { connect: (d: unknown) => unknown }) => g, start() {}, stop() {} }; }
+    }
+    (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudio;
     render(<SetlistPlayView setlistId={1} navigate={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Start metronome at 74 bpm' })).toBeInTheDocument();
+    // Running without a tap, at the song's tempo (or 80 when it has none).
+    const button = screen.getByRole('button', { name: /^Stop metronome/ });
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: /^Start metronome/ })).toBeInTheDocument();
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
   });
 
