@@ -2,16 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /*
  * A worship pad: a soft, sustained synth on the song's key that the band plays over. Made here with
- * Web Audio (no recordings): for each note, three slightly detuned saw waves, softened by a slowly
- * moving low-pass filter and a generated reverb. The notes are the key's root, fifth and octave,
- * which sit under every chord of the key. A new key fades across smoothly.
+ * Web Audio (no recordings): for each note, two slightly detuned triangle waves and a sine, made
+ * soft by a low, slowly moving low-pass filter and a generated reverb. The notes are the key's
+ * root, a quieter fifth and the octave, which sit under every chord of the key. A new key fades
+ * across smoothly.
  */
 
 const NOTE_INDEX: Record<string, number> = {
   C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
 };
 
-/** The pad's notes (Hz) for a key such as "D", "Bb" or "F#m": root, fifth, octave and a soft high fifth. */
+/** The pad's notes (Hz) for a key such as "D", "Bb" or "F#m": root, a quieter fifth, and the octave. */
 export function padNotes(key: string | null | undefined): { freq: number; level: number }[] {
   const m = (key || '').trim().match(/^([A-G](?:#|b)?)/);
   if (!m || NOTE_INDEX[m[1]] === undefined) return [];
@@ -19,16 +20,15 @@ export function padNotes(key: string | null | undefined): { freq: number; level:
   // Root between G2 and F#3: low and warm without getting muddy.
   const root = 130.8128 * 2 ** ((idx >= 7 ? idx - 12 : idx) / 12);
   return [
-    { freq: root, level: 0.3 },
-    { freq: root * 1.5, level: 0.2 },
-    { freq: root * 2, level: 0.16 },
-    { freq: root * 3, level: 0.05 },
+    { freq: root, level: 0.34 },
+    { freq: root * 1.5, level: 0.13 },
+    { freq: root * 2, level: 0.14 },
   ];
 }
 
 interface Settings { on: boolean; volume: number }
 const STORAGE_KEY = 'cv_pad';
-const DEFAULTS: Settings = { on: false, volume: 0.6 };
+const DEFAULTS: Settings = { on: false, volume: 0.5 };
 function loadSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
@@ -40,9 +40,12 @@ type AudioCtx = typeof AudioContext;
 const audioContextClass = (): AudioCtx | null =>
   (typeof window !== 'undefined' && (window.AudioContext || (window as unknown as { webkitAudioContext?: AudioCtx }).webkitAudioContext)) || null;
 
-const FADE_IN = 2.5;
+const FADE_IN = 3.5;
 const FADE_OUT = 3;
-const DETUNE = [-8, 0, 8];
+// Two gently detuned triangles and a pure sine per note: round, without the buzz of a saw.
+const LAYERS: { type: OscillatorType; cents: number }[] = [
+  { type: 'triangle', cents: -6 }, { type: 'triangle', cents: 6 }, { type: 'sine', cents: 0 },
+];
 
 interface Voice { gain: GainNode; stop: () => void }
 
@@ -83,7 +86,7 @@ export function usePad(songKey: string | null | undefined) {
         const reverb = c.createConvolver();
         reverb.buffer = impulse;
         const wet = c.createGain();
-        wet.gain.value = 0.55;
+        wet.gain.value = 0.6;
         reverb.connect(wet).connect(out);
         (out as GainNode & { reverbIn?: AudioNode }).reverbIn = reverb;
       }
@@ -102,13 +105,13 @@ export function usePad(songKey: string | null | undefined) {
     gain.gain.linearRampToValueAtTime(1, now + FADE_IN);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 900;
-    filter.Q.value = 0.7;
+    filter.frequency.value = 650;
+    filter.Q.value = 0.5;
     // A slow sweep of the filter keeps the pad gently moving.
     const lfo = ctx.createOscillator();
     const lfoDepth = ctx.createGain();
     lfo.frequency.value = 0.07;
-    lfoDepth.gain.value = 350;
+    lfoDepth.gain.value = 150;
     lfo.connect(lfoDepth).connect(filter.frequency);
     filter.connect(gain);
     gain.connect(out);
@@ -117,11 +120,12 @@ export function usePad(songKey: string | null | undefined) {
     const oscs: OscillatorNode[] = [lfo];
     for (const { freq, level } of notes) {
       const noteGain = ctx.createGain();
-      noteGain.gain.value = level / DETUNE.length;
+      // Triangles and sines are quieter than saws, so each layer gets a little more.
+      noteGain.gain.value = (level * 1.6) / LAYERS.length;
       noteGain.connect(filter);
-      for (const cents of DETUNE) {
+      for (const { type, cents } of LAYERS) {
         const osc = ctx.createOscillator();
-        osc.type = 'sawtooth';
+        osc.type = type;
         osc.frequency.value = freq;
         osc.detune.value = cents;
         osc.connect(noteGain);

@@ -18,8 +18,8 @@ class FakeAudioContext {
   createOscillator() {
     const osc = {
       type: '', frequency: this.param(), detune: this.param(), connect: (d: unknown) => d,
-      start: () => { if (osc.type === 'sawtooth') FakeAudioContext.playing.push(osc.frequency.value); },
-      stop: () => { if (osc.type === 'sawtooth') FakeAudioContext.playing = FakeAudioContext.playing.filter(f => f !== osc.frequency.value); },
+      start: () => { if (osc.type === 'sine' && osc.frequency.value > 50) FakeAudioContext.playing.push(osc.frequency.value); },
+      stop: () => { if (osc.type === 'sine' && osc.frequency.value > 50) FakeAudioContext.playing = FakeAudioContext.playing.filter(f => f !== osc.frequency.value); },
     };
     return osc;
   }
@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe('pad', () => {
-  it("plays the key's root, fifth and octave, low and warm", () => {
+  it("plays the key's root, a quieter fifth and the octave, low and warm", () => {
     const [root, fifth, octave] = padNotes('D').map(n => n.freq);
     expect(root).toBeCloseTo(146.83, 1); // D3
     expect(fifth / root).toBeCloseTo(1.5, 5);
@@ -40,6 +40,7 @@ describe('pad', () => {
     expect(padNotes('Bm')[0].freq).toBeCloseTo(123.47, 1); // B2: high keys go down an octave
     expect(padNotes('F#')[0].freq).toBeCloseTo(185, 0);
     expect(padNotes('Bb')[0].freq).toBeCloseTo(116.54, 1);
+    expect(padNotes('D')[1].level).toBeLessThan(padNotes('D')[0].level);
     expect(padNotes('')).toEqual([]);
   });
 
