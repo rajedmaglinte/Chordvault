@@ -164,7 +164,7 @@ function createSongsRouter() {
       throw new AppError('Import failed. Please check your data and try again.', 500);
     }
     if (result.imported) Activity.log(req.user, Activity.ACTIONS.SONG_IMPORTED, { type: 'song', name: `${result.imported} songs`, details: { count: result.imported } });
-    res.json({ imported: result.imported, skipped: result.skipped, errors });
+    res.json({ imported: result.imported, skipped: result.skipped, versions: result.versions, errors });
   });
 
   router.put('/songs/:id', requireAuth, (req, res) => {

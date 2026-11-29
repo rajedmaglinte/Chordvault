@@ -45,6 +45,8 @@ export async function api<T = unknown>(
 
 export interface ImportResult {
   imported: number;
+  /** How many were added as another version of a song with the same title. */
+  versions?: number;
   skipped: { index: number; reason: string }[];
   errors: { index: number; error: string }[];
 }

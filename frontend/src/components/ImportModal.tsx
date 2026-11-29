@@ -21,6 +21,7 @@ interface ImportModalProps {
 
 interface Summary {
   imported: number;
+  versions: number;
   skipped: { filename: string }[];
   errors: { filename: string; error: string }[];
 }
@@ -77,7 +78,7 @@ function ImportContent({ busy, setBusy, onClose }: Omit<ImportModalProps, 'opene
   /** Uploads songs in batches; `names[i]` labels song i in the summary. */
   async function upload(songs: { content: string }[], names: string[]) {
     const batches = chunkSongs(songs);
-    const agg: Summary = { imported: 0, skipped: [], errors: [] };
+    const agg: Summary = { imported: 0, versions: 0, skipped: [], errors: [] };
     let offset = 0;
     setTotal(songs.length);
     setProgress(0);
@@ -85,6 +86,7 @@ function ImportContent({ busy, setBusy, onClose }: Omit<ImportModalProps, 'opene
       const res = await postBatchWithRetry(batch);
       if (!active.current) return;
       agg.imported += res.imported;
+      agg.versions += res.versions ?? 0;
       for (const s of res.skipped) agg.skipped.push({ filename: names[offset + s.index] });
       for (const er of res.errors) agg.errors.push({ filename: names[offset + er.index], error: er.error });
       offset += batch.length;
@@ -172,7 +174,7 @@ function ImportContent({ busy, setBusy, onClose }: Omit<ImportModalProps, 'opene
       {summary && (
         <Stack gap={12} data-testid="import-summary">
           <Text>
-            <strong>{summary.imported}</strong> imported ·{' '}
+            <strong>{summary.imported}</strong> imported{summary.versions ? <> (<strong>{summary.versions}</strong> added as versions of songs with the same title)</> : null} ·{' '}
             <strong>{summary.skipped.length}</strong> already in your library ·{' '}
             <strong>{summary.errors.length}</strong> errors
           </Text>

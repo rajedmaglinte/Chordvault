@@ -12,5 +12,6 @@ export const formatTimestamp = (ms: number) => new Date(ms).toLocaleString();
 export const formatSongCount = (count: number, t: (key: string) => string) =>
   `${count} ${count !== 1 ? t('admin.songPlural') : t('admin.song')}`;
 
+/** "Ver 2 · @guitar", like the versions of a song on a chord site (▶ when it has a YouTube link). */
 export const versionLabel = (version: Pick<SongVersion, 'username' | 'youtube_url'>, index: number) =>
-  `${index + 1} (@${version.username}) ${version.youtube_url ? '▶' : ''}`;
+  `Ver ${index + 1} \u00b7 @${version.username}${version.youtube_url ? ' \u25b6' : ''}`;

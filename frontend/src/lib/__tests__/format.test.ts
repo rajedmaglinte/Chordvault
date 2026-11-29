@@ -27,8 +27,8 @@ describe('list labels', () => {
   });
 
   it('labels a version by position, owner and video, as the selects show it', () => {
-    expect(versionLabel({ username: 'amy', youtube_url: 'https://youtu.be/x' }, 0)).toBe('1 (@amy) ▶');
-    expect(versionLabel({ username: 'bo', youtube_url: null }, 1)).toBe('2 (@bo) ');
+    expect(versionLabel({ username: 'amy', youtube_url: 'https://youtu.be/x' }, 0)).toBe('Ver 1 \u00b7 @amy \u25b6');
+    expect(versionLabel({ username: 'bo', youtube_url: null }, 1)).toBe('Ver 2 \u00b7 @bo');
   });
 });
 
