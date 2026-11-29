@@ -1,6 +1,7 @@
 import { UnstyledButton } from '@mantine/core';
-import { IconMetronome, IconVolumeOff } from '@tabler/icons-react';
+import { IconMetronome, IconWaveSine } from '@tabler/icons-react';
 import type { Metronome } from '../hooks/useMetronome';
+import type { Pad } from '../hooks/usePad';
 
 /** A small beat light: bright on every beat, red on the first beat of the bar. */
 function BeatLight({ m, size = 10 }: { m: Metronome; size?: number }) {
@@ -13,47 +14,79 @@ function BeatLight({ m, size = 10 }: { m: Metronome; size?: number }) {
   );
 }
 
-/** While following live: whether this phone plays the leader's metronome. */
-export interface FollowMetronome {
-  /** Sound on for this phone (on by default). */
-  on: boolean;
-  /** The phone allows sound yet (some only after a tap on the page). */
-  audioReady?: boolean;
-  /** The leader's metronome is running now. */
-  leaderPlaying: boolean;
-  onToggle: () => void;
-}
-
 /**
- * Tap to start, tap to stop. Tempo and beats per bar are set ahead of time (per song in the
- * setlist editor), and sound/volume in the settings menu, so nothing opens over the lyrics.
- * While following live, the tap instead turns on (or off) the leader's metronome on this phone.
+ * Tap to start, tap to stop (the song page). Tempo and beats per bar are set ahead of time, and
+ * sound/volume in the settings menu, so nothing opens over the lyrics.
  */
-export function MetronomeControl({ m, size = 'input-md', follow }: { m: Metronome; size?: 'input-md' | 'input-sm'; follow?: FollowMetronome }) {
+export function MetronomeControl({ m, size = 'input-md' }: { m: Metronome; size?: 'input-md' | 'input-sm' }) {
   if (!m.supported) return null;
-  const height = size === 'input-md' ? 42 : 36;
-  if (follow) {
-    const needsTap = follow.on && follow.audioReady === false;
-    const label = needsTap ? "Tap to hear the leader's metronome"
-      : !follow.on ? `Leader's metronome is off on this phone${follow.leaderPlaying ? ' (playing now)' : ''}. Tap to turn on`
-        : follow.leaderPlaying ? `Leader's metronome, ${m.bpm} bpm. Tap to turn off on this phone` : "Leader's metronome is on for this phone; waiting for the leader. Tap to turn off";
-    return (
-      <UnstyledButton className={`metro-button${m.running ? ' running' : ''}${(!follow.on || needsTap) && follow.leaderPlaying ? ' attention' : ''}`}
-        aria-label={label} title={label} aria-pressed={follow.on && !needsTap} onClick={follow.onToggle} style={{ height }} data-no-swipe>
-        {follow.on && !needsTap ? <IconMetronome size={20} aria-hidden /> : <IconVolumeOff size={20} aria-hidden />}
-        <span className="metro-tag">Leader</span>
-        {m.running && <span className="metro-bpm">{m.bpm}</span>}
-        <BeatLight m={m} />
-      </UnstyledButton>
-    );
-  }
   const label = m.running ? `Stop metronome (${m.bpm} bpm)` : `Start metronome at ${m.bpm} bpm${m.hasTempo ? '' : ' (song has no tempo)'}`;
   return (
     <UnstyledButton className={`metro-button${m.running ? ' running' : ''}`} aria-label={label} title={label} aria-pressed={m.running}
-      onClick={m.toggle} style={{ height }} data-no-swipe>
+      onClick={m.toggle} style={{ height: size === 'input-md' ? 42 : 36 }} data-no-swipe>
       <IconMetronome size={20} aria-hidden />
       <span className="metro-bpm">{m.bpm}</span>
       <BeatLight m={m} />
     </UnstyledButton>
+  );
+}
+
+export type SoundMode = 'metronome' | 'pad' | 'off';
+
+interface SoundButtonsProps {
+  m: Metronome;
+  pad: Pad;
+  /** The key the pad plays in. */
+  padKey: string;
+  mode: SoundMode;
+  onModeChange: (mode: SoundMode) => void;
+  /** Following live: the beat comes from the leader. */
+  following?: boolean;
+  /** Narrow top bar: icons, beat light and key only. */
+  compact?: boolean;
+}
+
+/**
+ * What this phone plays during a setlist: the metronome click or the pad (one at a time), or
+ * nothing. Tapping the one that is on turns it off. The beat keeps running underneath either way,
+ * so a leader on pad still sends the click to the team.
+ */
+export function SoundButtons({ m, pad, padKey, mode, onModeChange, following, compact }: SoundButtonsProps) {
+  if (!m.supported) return null;
+  const height = 42;
+  const metroOn = mode === 'metronome';
+  const padOn = mode === 'pad';
+  // Phones play sound only after a tap on the page: until then the button asks for one.
+  const metroNeedsTap = metroOn && !m.audioRunning;
+  const padNeedsTap = padOn && !pad.audioRunning;
+  const source = following ? "leader's metronome" : 'metronome';
+  const metroLabel = metroNeedsTap ? `Tap to hear the ${source}`
+    : metroOn ? `Metronome on this phone, ${m.bpm} bpm${following ? ' (from the leader)' : ''}. Tap to turn off`
+      : `Metronome off on this phone. Tap to hear the ${source}${padOn ? ' instead of the pad' : ''}`;
+  const padLabel = !pad.playable ? 'Pad: this song has no key'
+    : padNeedsTap ? `Tap to hear the pad in ${padKey}`
+      : padOn ? `Pad in ${padKey} on this phone. Tap to turn off` : `Play a pad in ${padKey}${metroOn ? ' instead of the metronome' : ''}`;
+  const tapMetro = () => {
+    if (metroNeedsTap) { m.unlock(); return; }
+    onModeChange(metroOn ? 'off' : 'metronome');
+  };
+  const tapPad = () => {
+    if (padNeedsTap) { pad.unlock(); return; }
+    onModeChange(padOn ? 'off' : 'pad');
+  };
+  return (
+    <div className="sound-buttons" role="group" aria-label="Sound on this phone" data-no-swipe>
+      <UnstyledButton className={`metro-button${metroOn && !metroNeedsTap ? ' running' : ''}${metroNeedsTap && m.running ? ' attention' : ''}`}
+        aria-label={metroLabel} title={metroLabel} aria-pressed={metroOn} onClick={tapMetro} style={{ height }}>
+        <IconMetronome size={20} aria-hidden />
+        {!compact && <span className="metro-bpm">{m.bpm}</span>}
+        <BeatLight m={m} />
+      </UnstyledButton>
+      <UnstyledButton className={`metro-button pad-button${padOn && !padNeedsTap ? ' running' : ''}${padNeedsTap ? ' attention' : ''}`}
+        aria-label={padLabel} title={padLabel} aria-pressed={padOn} onClick={tapPad} disabled={!pad.playable} style={{ height }}>
+        <IconWaveSine size={20} aria-hidden />
+        <span className="metro-bpm">{compact ? padKey || 'Pad' : `Pad ${padKey}`}</span>
+      </UnstyledButton>
+    </div>
   );
 }

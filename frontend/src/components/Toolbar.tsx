@@ -27,7 +27,11 @@ export interface ToolbarProps {
   /** The viewer leads this setlist: a key change goes to everyone and is saved. */
   leaderKey?: boolean;
   /** This song's metronome tempo; `onChange` only for the leader (it goes to everyone and is saved). */
-  tempo?: { bpm: number; beats: number; onChange?: (bpm: number | null, beats: number | null) => void };
+  tempo?: {
+    bpm: number; beats: number; onChange?: (bpm: number | null, beats: number | null) => void;
+    /** Not following: whether the metronome runs for this song (off for a song without a click). */
+    running?: boolean; onRunningChange?: (on: boolean) => void; forEveryone?: boolean;
+  };
 }
 
 export function Toolbar({ dense, ...props }: ToolbarProps & { dense?: boolean }) {

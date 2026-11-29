@@ -101,21 +101,6 @@ describe("following the live leader's metronome", () => {
     vi.restoreAllMocks();
   });
 
-  it("a following phone has the leader's metronome on by default: first tap unlocks sound, then a tap turns it off", () => {
-    const onToggle = vi.fn();
-    function Harness({ on, audioReady }: { on: boolean; audioReady: boolean }) {
-      return <MetronomeControl m={useMetronome(84)} follow={{ on, audioReady, leaderPlaying: true, onToggle }} />;
-    }
-    const { rerender } = render(<TestWrapper><Harness on audioReady={false} /></TestWrapper>);
-    const needsTap = screen.getByRole('button', { name: "Tap to hear the leader's metronome" });
-    expect(needsTap).toHaveClass('attention');
-    fireEvent.click(needsTap);
-    expect(onToggle).toHaveBeenCalled();
-    rerender(<TestWrapper><Harness on audioReady /></TestWrapper>);
-    expect(screen.getByRole('button', { name: /Tap to turn off/ })).toHaveAttribute('aria-pressed', 'true');
-    rerender(<TestWrapper><Harness on={false} audioReady /></TestWrapper>);
-    expect(screen.getByRole('button', { name: /off on this phone \(playing now\)\. Tap to turn on/ })).toHaveClass('attention');
-  });
 });
 
 describe('metronome per song in the setlist editor', () => {

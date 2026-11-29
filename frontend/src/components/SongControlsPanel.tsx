@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, NativeSelect, Stack, Text } from '@mantine/core';
+import { ActionIcon, Button, Group, NativeSelect, Stack, Switch, Text } from '@mantine/core';
 import { IconMinus, IconPlus } from '@tabler/icons-react';
 import { clampBpm } from '../hooks/useMetronome';
 import { IconRestore } from '@tabler/icons-react';
@@ -29,6 +29,12 @@ export function SongControlsPanel({ toolbar, columns = true }: { toolbar: Toolba
         </Text>
       )}
       {toolbar.tempo && <TempoRow tempo={toolbar.tempo} />}
+      {toolbar.tempo?.onRunningChange && (
+        <Switch labelPosition="left" checked={!!toolbar.tempo.running} onChange={e => toolbar.tempo?.onRunningChange?.(e.currentTarget.checked)}
+          styles={{ body: { justifyContent: 'space-between' } }}
+          label={toolbar.tempo.forEveryone ? 'Metronome for this song (everyone)' : 'Metronome for this song'}
+          description="Off for a song without a click; the next song starts it again." />
+      )}
       <Group justify="space-between" wrap="nowrap">
         <Text size="sm">Text size</Text>
         <Group gap={6} wrap="nowrap">

@@ -23,7 +23,8 @@ import { SectionBar } from '../components/SectionBar';
 import { useSongSections } from '../hooks/useSongSections';
 import { useLiveSession } from '../hooks/useLiveSession';
 import { LiveBar } from '../components/LiveBar';
-import { MetronomeControl } from '../components/MetronomeControl';
+import { SoundButtons, type SoundMode } from '../components/MetronomeControl';
+import { usePad } from '../hooks/usePad';
 import { useMetronome } from '../hooks/useMetronome';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { EmptyState } from '../components/EmptyState';
@@ -175,24 +176,31 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
     audioWasRunning.current = nowRunning;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when sound becomes available
   }, [metronome.audioRunning]);
-  const toggleOwnMetronome = useCallback(() => {
-    if (metronome.running) { setStoppedFor(entryId ?? null); metronome.stop(); }
-    else { setStoppedFor(null); metronome.start(); }
+  const setSongMetronome = useCallback((on: boolean) => {
+    if (on) { setStoppedFor(null); metronome.start(); } else { setStoppedFor(entryId ?? null); metronome.stop(); }
   }, [metronome, entryId]);
+
+  // What this phone plays: the metronome click (default), a pad in the song's key, or nothing.
+  // Only this phone; the beat keeps running underneath, so a leader on pad still sends the click.
+  const pad = usePad(entry?.is_private_placeholder ? null : keyDisplay);
+  const soundMode: SoundMode = pad.on ? 'pad' : metronome.sound ? 'metronome' : 'off';
+  const setSoundMode = useCallback((mode: SoundMode) => {
+    metronome.setSound(mode === 'metronome');
+    pad.setOn(mode === 'pad');
+    if (mode === 'metronome') metronome.unlock();
+  }, [metronome, pad]);
 
   // Phones play sound only after a tap on the page: the first tap anywhere turns it on.
   const { unlock: unlockAudio } = metronome;
+  const { unlock: unlockPad } = pad;
+  const padLocked = pad.on && !pad.audioRunning;
   useEffect(() => {
-    if (!metronome.supported || metronome.audioRunning) return;
-    const onGesture = () => unlockAudio();
+    if (!metronome.supported || (metronome.audioRunning && !padLocked)) return;
+    const onGesture = () => { unlockAudio(); if (padLocked) unlockPad(); };
     window.addEventListener('pointerdown', onGesture, true);
     window.addEventListener('keydown', onGesture, true);
     return () => { window.removeEventListener('pointerdown', onGesture, true); window.removeEventListener('keydown', onGesture, true); };
-  }, [metronome.supported, metronome.audioRunning, unlockAudio]);
-  const toggleFollowerSound = useCallback(() => {
-    if (!metronome.audioRunning) { metronome.unlock(); if (!metronome.sound) metronome.setSound(true); return; }
-    metronome.setSound(!metronome.sound);
-  }, [metronome]);
+  }, [metronome.supported, metronome.audioRunning, padLocked, unlockAudio, unlockPad]);
 
   // A follower who moves on their own stops following until they tap Re-sync.
   const pauseIfSyncing = useCallback(() => { if (syncing) live.setFollowing(false); }, [syncing, live]);
@@ -361,6 +369,7 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
       bpm: metronome.bpm,
       beats: metronome.beatsPerBar,
       onChange: canLead ? setEntryTempo : undefined,
+      ...(followerLive ? {} : { running: metronome.running, onRunningChange: setSongMetronome, forEveryone: live.leading }),
     },
     onSaveLocal: readOnly ? undefined : saveLocal,
     onExportPdf: handleExportAllPdf,
@@ -377,10 +386,12 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
         onFontReset={resetFont}
         keepScreenOn={wakeLock.supported ? keepScreenOn : undefined}
         onKeepScreenOnChange={wakeLock.supported ? setKeepScreenOn : undefined}
-        metronomeSound={metronome.supported ? metronome.sound : undefined}
-        onMetronomeSoundChange={metronome.setSound}
+        soundMode={metronome.supported ? soundMode : undefined}
+        onSoundModeChange={setSoundMode}
         metronomeVolume={metronome.volume}
         onMetronomeVolumeChange={metronome.setVolume}
+        padVolume={pad.volume}
+        onPadVolumeChange={pad.setVolume}
       />
     ),
     isModified,
@@ -424,9 +435,8 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
       <PlaybackTopBar layout={layout} title={entry.title} position={layout === 'desktop' ? `${index + 1} of ${total}, ${setlist.name}` : `${index + 1} of ${total} \u00b7 Key ${keyDisplay || '?'}`}
         nav={nav} onExit={exit} toolbar={toolbar} more={more}
         bpm={entry.bpm} youtubeUrl={hideYt ? null : entry.youtube_url} onEdit={editSong}
-        metronome={followerLive
-          ? <MetronomeControl m={metronome} follow={{ on: metronome.sound, audioReady: metronome.audioRunning, leaderPlaying: !!remoteMetro, onToggle: toggleFollowerSound }} />
-          : <MetronomeControl m={{ ...metronome, toggle: toggleOwnMetronome }} />} />
+        metronome={<SoundButtons m={metronome} pad={pad} padKey={keyDisplay} mode={soundMode} onModeChange={setSoundMode}
+          following={followerLive} compact={layout !== 'desktop'} />} />
       {layout === 'desktop' && hasLive && <div className="live-desktop" data-no-swipe>{liveBar}{sectionBar}</div>}
 
 

@@ -1,4 +1,5 @@
-import { ActionIcon, Button, Group, Slider, Stack, Switch, Text } from '@mantine/core';
+import { ActionIcon, Button, Group, SegmentedControl, Slider, Stack, Switch, Text } from '@mantine/core';
+import type { SoundMode } from './MetronomeControl';
 import { IconRestore } from '@tabler/icons-react';
 
 const switchStyles = { body: { justifyContent: 'space-between' } };
@@ -15,11 +16,13 @@ interface SettingsPanelProps {
   onFontReset: () => void;
   keepScreenOn?: boolean;
   onKeepScreenOnChange?: (val: boolean) => void;
-  /** Metronome sound (off = silent light only) and volume; set here, not over the lyrics. */
-  metronomeSound?: boolean;
-  onMetronomeSoundChange?: (val: boolean) => void;
+  /** What this phone plays: metronome click, pad, or nothing (the beat light keeps going); and volumes. */
+  soundMode?: SoundMode;
+  onSoundModeChange?: (mode: SoundMode) => void;
   metronomeVolume?: number;
   onMetronomeVolumeChange?: (val: number) => void;
+  padVolume?: number;
+  onPadVolumeChange?: (val: number) => void;
 }
 
 export function SettingsPanel({
@@ -34,10 +37,12 @@ export function SettingsPanel({
   onFontReset,
   keepScreenOn,
   onKeepScreenOnChange,
-  metronomeSound,
-  onMetronomeSoundChange,
+  soundMode,
+  onSoundModeChange,
   metronomeVolume,
   onMetronomeVolumeChange,
+  padVolume,
+  onPadVolumeChange,
 }: SettingsPanelProps) {
   return (
     <>
@@ -46,14 +51,26 @@ export function SettingsPanel({
         {keepScreenOn !== undefined && onKeepScreenOnChange && (
           <Switch labelPosition="left" label="Keep screen on" checked={keepScreenOn} onChange={(e) => onKeepScreenOnChange(e.target.checked)} styles={switchStyles} />
         )}
-        {metronomeSound !== undefined && onMetronomeSoundChange && (
-          <Switch labelPosition="left" label={metronomeSound ? 'Metronome on this phone' : 'Metronome on this phone (off: beat light only)'} checked={metronomeSound}
-            onChange={(e) => onMetronomeSoundChange(e.target.checked)} styles={switchStyles} />
+        {soundMode !== undefined && onSoundModeChange && (
+          <Stack gap={6}>
+            <Group justify="space-between" wrap="nowrap" gap="md">
+              <Text size="sm" id="sound-mode-label">Sound on this phone</Text>
+              <SegmentedControl size="xs" value={soundMode} onChange={(v) => onSoundModeChange(v as SoundMode)} aria-labelledby="sound-mode-label"
+                data={[{ value: 'metronome', label: 'Metronome' }, { value: 'pad', label: 'Pad' }, { value: 'off', label: 'Off' }]} />
+            </Group>
+            <Text size="xs" c="dimmed">Only this phone. The beat light keeps going, and a leader on Pad or Off still sends the click to the team.</Text>
+          </Stack>
         )}
-        {metronomeSound && metronomeVolume !== undefined && onMetronomeVolumeChange && (
+        {soundMode === 'metronome' && metronomeVolume !== undefined && onMetronomeVolumeChange && (
           <Group justify="space-between" wrap="nowrap" gap="md">
             <Text size="sm">Metronome volume</Text>
             <Slider flex={1} maw={160} min={0} max={1} step={0.05} value={metronomeVolume} onChange={onMetronomeVolumeChange} label={null} aria-label="Metronome volume" />
+          </Group>
+        )}
+        {soundMode === 'pad' && padVolume !== undefined && onPadVolumeChange && (
+          <Group justify="space-between" wrap="nowrap" gap="md">
+            <Text size="sm">Pad volume</Text>
+            <Slider flex={1} maw={160} min={0} max={1} step={0.05} value={padVolume} onChange={onPadVolumeChange} label={null} aria-label="Pad volume" />
           </Group>
         )}
         <Switch labelPosition="left" label="Number notation" checked={nashville} onChange={(e) => onNashvilleChange(e.target.checked)} styles={switchStyles} />

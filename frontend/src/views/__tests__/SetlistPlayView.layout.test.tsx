@@ -70,7 +70,7 @@ describe('playback layouts', () => {
     expect(await screen.findByRole('button', { name: 'Multi-column layout' })).toBeInTheDocument();
   });
 
-  it('phone: the metronome is on by default for every song; the button stops it for this song only', () => {
+  it('phone: the metronome is on by default for every song, with a pad beside it; Settings stops it for this song only', async () => {
     layout.current = 'phone';
     class FakeAudio {
       currentTime = 0; state = 'running'; destination = {}; onstatechange: (() => void) | null = null;
@@ -81,10 +81,15 @@ describe('playback layouts', () => {
     }
     (window as unknown as { AudioContext: unknown }).AudioContext = FakeAudio;
     render(<SetlistPlayView setlistId={1} navigate={vi.fn()} />);
-    // Running without a tap, at the song's tempo (or 80 when it has none).
-    const button = screen.getByRole('button', { name: /^Stop metronome/ });
-    fireEvent.click(button);
-    expect(screen.getByRole('button', { name: /^Start metronome/ })).toBeInTheDocument();
+    // Running without a tap, at the song's tempo (or 80 when it has none), with the click on this phone.
+    expect(await screen.findByRole('button', { name: /^Metronome on this phone, \d+ bpm/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /^Play a pad in G instead of the metronome/ })).toBeInTheDocument();
+    // Settings: "Metronome for this song" stops it for this song only.
+    fireEvent.click(screen.getByRole('button', { name: 'Settings: text size and more' }));
+    const songSwitch = screen.getByRole('switch', { name: /Metronome for this song/ });
+    expect(songSwitch).toBeChecked();
+    fireEvent.click(songSwitch);
+    expect(songSwitch).not.toBeChecked();
     delete (window as unknown as { AudioContext?: unknown }).AudioContext;
   });
 
