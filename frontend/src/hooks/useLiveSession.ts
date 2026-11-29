@@ -9,7 +9,13 @@ export interface LiveState {
   leader: string | null;
   seq: number;
   listeners: number;
+  /** The leader's running metronome (beat 1 at `startedAt`, server clock ms), or null. */
+  metronome?: LiveMetronome | null;
+  /** The server's clock when this update was sent. */
+  now?: number;
 }
+
+export interface LiveMetronome { bpm: number; beats: number; startedAt: number }
 
 export type LiveStatus = 'off' | 'connecting' | 'connected' | 'unavailable';
 
@@ -31,6 +37,9 @@ export function useLiveSession({ setlistId, enabled, token }: Options) {
   const [following, setFollowing] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const last = useRef<{ index: number; section: number } | null>(null);
+  // Server clock minus ours. Each update gives a reading that is late by its travel time, so the
+  // largest reading is the closest; on a LAN that is within a few milliseconds.
+  const offsetRef = useRef<number | null>(null);
 
   // Follow the session as a stream of Server-Sent Events. fetch (not EventSource) so the member's
   // sign-in goes in a header: setlists are for their church's members only.
@@ -41,6 +50,7 @@ export function useLiveSession({ setlistId, enabled, token }: Options) {
     const url = `/api/live/${encodeURIComponent(String(setlistId))}/stream`;
     const connect = async () => {
       setStatus('connecting');
+      offsetRef.current = null;
       try {
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' }, signal: ctrl.signal });
         if ([401, 403, 404].includes(res.status)) { setStatus('unavailable'); return; }
@@ -58,7 +68,16 @@ export function useLiveSession({ setlistId, enabled, token }: Options) {
             const event = buf.slice(0, cut);
             buf = buf.slice(cut + 2);
             const data = event.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trimStart()).join('\n');
-            if (data) { try { setRemote(JSON.parse(data) as LiveState); } catch { /* ignore malformed */ } }
+            if (data) {
+              try {
+                const state = JSON.parse(data) as LiveState;
+                if (typeof state.now === 'number') {
+                  const reading = state.now - Date.now();
+                  offsetRef.current = offsetRef.current === null ? reading : Math.max(offsetRef.current, reading);
+                }
+                setRemote(state);
+              } catch { /* ignore malformed */ }
+            }
           }
         }
       } catch {
@@ -103,6 +122,21 @@ export function useLiveSession({ setlistId, enabled, token }: Options) {
     await post({ active: false });
   }, [post]);
 
+  /** Converts between the server's clock and this device's (0 until the first update arrives). */
+  const toLocalTime = useCallback((serverMs: number) => serverMs - (offsetRef.current ?? 0), []);
+  const toServerTime = useCallback((localMs: number) => localMs + (offsetRef.current ?? 0), []);
+
+  /** Leader only: share the metronome (null when it stops) so followers who opted in play along. */
+  const lastMetro = useRef<string>('');
+  const publishMetronome = useCallback((m: { bpm: number; beats: number; startedAt: number } | null) => {
+    if (!leading) { lastMetro.current = ''; return; }
+    const body = m ? { running: true, bpm: m.bpm, beats: m.beats, startedAt: toServerTime(m.startedAt) } : { running: false };
+    const key = m ? `${m.bpm}/${m.beats}/${m.startedAt}` : 'off';
+    if (key === lastMetro.current) return;
+    lastMetro.current = key;
+    void api('POST', `/api/live/${encodeURIComponent(String(setlistId))}/metronome`, body, token).catch(() => { lastMetro.current = ''; });
+  }, [leading, setlistId, token, toServerTime]);
+
   // Leaving the page while leading ends the session for everyone.
   const leadingRef = useRef(leading);
   useEffect(() => { leadingRef.current = leading; }, [leading]);
@@ -110,5 +144,5 @@ export function useLiveSession({ setlistId, enabled, token }: Options) {
     if (leadingRef.current) void api('POST', `/api/live/${encodeURIComponent(String(setlistId))}`, { active: false }, token).catch(() => {});
   }, [setlistId, token]);
 
-  return { remote, status, leading, following, setFollowing, startLeading, stopLeading, publish, error };
+  return { remote, status, leading, following, setFollowing, startLeading, stopLeading, publish, publishMetronome, toLocalTime, error };
 }

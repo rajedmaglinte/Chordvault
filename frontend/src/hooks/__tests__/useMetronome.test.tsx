@@ -73,6 +73,39 @@ describe('metronome', () => {
   });
 });
 
+describe("following the live leader's metronome", () => {
+  it("joins on the leader's next beat, at the leader's tempo, counting the bar from the leader's beat 1", () => {
+    const now = 1_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    const { result } = renderHook(() => useMetronome(70, 4));
+    // The leader started 2.42 s ago at 120 bpm (0.5 s beats) in 3/4: their 6th beat (3rd of the bar) is 0.08 s away.
+    act(() => result.current.startAt(now - 2420, 120, 3));
+    expect(result.current.bpm).toBe(120);
+    expect(FakeAudioContext.clicks[0].time).toBeCloseTo(0.08, 5);
+    expect(FakeAudioContext.clicks[0].freq).toBe(1000);
+    // A beat closer than 0.05 s is skipped (too late to play on time); we join on the one after.
+    FakeAudioContext.clicks = [];
+    act(() => result.current.startAt(now - 1970, 120, 3));
+    expect(FakeAudioContext.clicks).toHaveLength(0); // next is beat 1 of a bar, 0.53 s away
+    act(() => result.current.stop());
+    vi.restoreAllMocks();
+  });
+
+  it('a following phone turns the leader\'s metronome on with a tap, and it pulses while the leader plays', () => {
+    const onToggle = vi.fn();
+    function Harness({ on }: { on: boolean }) {
+      return <MetronomeControl m={useMetronome(84)} follow={{ on, leaderPlaying: true, onToggle }} />;
+    }
+    const { rerender } = render(<TestWrapper><Harness on={false} /></TestWrapper>);
+    const button = screen.getByRole('button', { name: "Hear the leader's metronome (playing now)" });
+    expect(button).toHaveClass('attention');
+    fireEvent.click(button);
+    expect(onToggle).toHaveBeenCalled();
+    rerender(<TestWrapper><Harness on /></TestWrapper>);
+    expect(screen.getByRole('button', { name: /Tap to turn off/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
 describe('metronome per song in the setlist editor', () => {
   const entry = { entry_id: 7, song_id: 1, title: 'Open The Eyes', artist: '', content: '', content_override: null, target_key: null, nashville: 0, bpm: 72, youtube_url: null, language: 'en' } as SetlistEntry;
 

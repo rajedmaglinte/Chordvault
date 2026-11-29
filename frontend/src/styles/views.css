@@ -219,3 +219,8 @@
 .settings-sheet { max-height: 85dvh; }
 .setlist-play-container .chord-sheet > .paragraph:first-child,
 .setlist-play-container .chord-sheet > .paragraph:empty:first-child + .paragraph { padding-top: 0; }
+/* Following live: the leader's metronome is playing and this phone hasn't turned it on yet. */
+.metro-button.attention { animation: metro-attention 1.2s ease-in-out infinite; }
+@keyframes metro-attention { 50% { background: color-mix(in srgb, var(--chord) 28%, transparent); } }
+.metro-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+@media (prefers-reduced-motion: reduce) { .metro-button.attention { animation: none; outline: 2px solid var(--chord); } }

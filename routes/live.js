@@ -18,6 +18,7 @@ const MAX_LISTENERS_PER_SETLIST = 200;
 const MAX_LISTENERS_TOTAL = 2000;
 const HEARTBEAT_MS = 20_000;
 const MAX_INDEX = 1000;
+const DAY_MS = 86_400_000;
 
 /** setlistId -> { state, listeners: Set<res> } */
 const sessions = new Map();
@@ -26,14 +27,15 @@ let totalListeners = 0;
 function sessionFor(id) {
   let s = sessions.get(id);
   if (!s) {
-    s = { state: { active: false, index: 0, section: -1, leader: null, seq: 0, listeners: 0 }, listeners: new Set() };
+    s = { state: { active: false, index: 0, section: -1, leader: null, seq: 0, listeners: 0, metronome: null }, listeners: new Set() };
     sessions.set(id, s);
   }
   return s;
 }
 
+// `now` is the server's clock, so followers can line their metronome up with the leader's.
 function send(res, state) {
-  res.write(`data: ${JSON.stringify(state)}\n\n`);
+  res.write(`data: ${JSON.stringify({ ...state, now: Date.now() })}\n\n`);
 }
 
 function broadcast(s) {
@@ -53,6 +55,25 @@ const findLiveSetlist = id => requireFound(Setlist.findPublicById(id), 'Setlist 
 function readInt(value, min, max, name) {
   if (!Number.isInteger(value) || value < min || value > max) throw new AppError(`Invalid ${name}`, 400);
   return value;
+}
+
+/** The leader of a live setlist: its owner, an admin of its church, or the site owner. */
+function requireLeader(req) {
+  const id = requireSetlistId(req.params.id);
+  const setlist = findLiveSetlist(id);
+  const churchLeader = isAdminRole(req.user.role) && req.user.church_id != null && req.user.church_id === setlist.owner_church_id;
+  if (setlist.user_id !== req.user.id && !churchLeader && !isSiteOwner(req.user.role)) {
+    throw new AppError('Only the setlist owner or an admin of that church can lead', 403);
+  }
+  return id;
+}
+
+/** The leader's metronome: tempo, beats per bar and when beat 1 sounded (server clock, ms), or null when off. */
+function readMetronome(body) {
+  if (!body || body.running === false) return null;
+  const startedAt = body.startedAt;
+  if (typeof startedAt !== 'number' || !Number.isFinite(startedAt) || Math.abs(startedAt - Date.now()) > DAY_MS) throw new AppError('Invalid startedAt', 400);
+  return { bpm: readInt(body.bpm, 30, 250, 'bpm'), beats: readInt(body.beats, 1, 12, 'beats'), startedAt: Math.round(startedAt) };
 }
 
 function createLiveRouter() {
@@ -97,16 +118,11 @@ function createLiveRouter() {
   });
 
   router.post('/:id', (req, res, next) => (limitsOn() ? leadLimiter(req, res, next) : next()), requireAuth, (req, res) => {
-    const id = requireSetlistId(req.params.id);
-    const setlist = findLiveSetlist(id);
-    const churchLeader = isAdminRole(req.user.role) && req.user.church_id != null && req.user.church_id === setlist.owner_church_id;
-    if (setlist.user_id !== req.user.id && !churchLeader && !isSiteOwner(req.user.role)) {
-      throw new AppError('Only the setlist owner or an admin of that church can lead', 403);
-    }
+    const id = requireLeader(req);
     const body = req.body || {};
     const s = sessionFor(id);
     if (body.active === false) {
-      s.state = { ...s.state, active: false, seq: s.state.seq + 1 };
+      s.state = { ...s.state, active: false, metronome: null, seq: s.state.seq + 1 };
     } else {
       s.state = {
         ...s.state,
@@ -119,6 +135,16 @@ function createLiveRouter() {
     }
     broadcast(s);
     forget(id, s);
+    res.json(s.state);
+  });
+
+  // The leader started, changed or stopped their metronome; followers who opted in play along.
+  router.post('/:id/metronome', (req, res, next) => (limitsOn() ? leadLimiter(req, res, next) : next()), requireAuth, (req, res) => {
+    const id = requireLeader(req);
+    const s = sessionFor(id);
+    if (!s.state.active) throw new AppError('Start leading live first', 409);
+    s.state = { ...s.state, metronome: readMetronome(req.body) }; // seq unchanged: followers' screens don't jump
+    broadcast(s);
     res.json(s.state);
   });
 

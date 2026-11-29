@@ -114,3 +114,34 @@ test('bad positions are rejected', async () => {
   assert.equal((await lead(publicId, { index: 1.5 })).status, 400);
   assert.equal((await lead(publicId, { index: 0, section: -5 })).status, 400);
 });
+
+test('the leader\'s metronome reaches followers with the server clock, and stops with the session', async () => {
+  const metro = (body, userId = leaderId) => fetch(url(`/${publicId}/metronome`), {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tokenFor(userId)}` }, body: JSON.stringify(body),
+  });
+  await lead(publicId, { active: false });
+  assert.equal((await metro({ running: true, bpm: 90, beats: 4, startedAt: Date.now() })).status, 409); // not live yet
+  await lead(publicId, { index: 1, section: 2 });
+  const f = await listen(publicId);
+  const first = await f.next(ev => ev.active);
+  assert.equal(typeof first.now, 'number');
+  assert.ok(Math.abs(first.now - Date.now()) < 5000);
+
+  assert.equal((await metro({ running: true, bpm: 90, beats: 4, startedAt: Date.now() }, memberId)).status, 403);
+  assert.equal((await metro({ running: true, bpm: 999, beats: 4, startedAt: Date.now() })).status, 400);
+  const startedAt = Date.now() + 100;
+  const sent = await (await metro({ running: true, bpm: 92, beats: 3, startedAt })).json();
+  const ev = await f.next(e => e.metronome);
+  assert.deepEqual(ev.metronome, { bpm: 92, beats: 3, startedAt });
+  assert.equal(ev.seq, sent.seq);
+  assert.equal(ev.seq, first.seq); // screens do not jump when only the metronome changes
+
+  await metro({ running: false });
+  assert.equal((await f.next(e => !e.metronome)).metronome, null);
+  await metro({ running: true, bpm: 92, beats: 3, startedAt });
+  await f.next(e => e.metronome);
+  await lead(publicId, { active: false });
+  const ended = await f.next(e => !e.active);
+  assert.equal(ended.metronome, null);
+  f.close();
+});

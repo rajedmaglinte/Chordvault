@@ -2,7 +2,7 @@ import { Alert, Button, Box, Text } from '@mantine/core';
 import { IconLock } from '@tabler/icons-react';
 import { useOffline } from '../context/OfflineContext';
 import { isSiteOwner } from '../lib/constants';
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { useSwipe } from '../hooks/useSwipe';
@@ -126,6 +126,38 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
   // Leader: changing song tells everyone (top of the song).
   const { leading, publish } = live;
   useEffect(() => { if (leading) publish(index, -1); }, [index, leading, publish]);
+
+  // Leader: share the metronome while leading, so followers who opted in hear the same beat.
+  const { publishMetronome } = live;
+  const leaderStart = leading && metronome.running ? metronome.startedAt : null;
+  useEffect(() => {
+    publishMetronome(leaderStart != null ? { bpm: metronome.bpm, beats: metronome.beatsPerBar, startedAt: leaderStart } : null);
+  }, [publishMetronome, leaderStart, metronome.bpm, metronome.beatsPerBar]);
+
+  // Follower: a tap turns on "hear the leader's metronome" (phones play sound only after a tap);
+  // from then on it starts, stops and keeps the beat with the leader's.
+  const [hearLeader, setHearLeader] = useState(false);
+  const followerLive = !!live.remote?.active && !live.leading;
+  const remoteMetro = followerLive ? live.remote?.metronome ?? null : null;
+  const remoteMetroKey = remoteMetro ? `${remoteMetro.bpm}/${remoteMetro.beats}/${remoteMetro.startedAt}` : '';
+  const syncedMetroKey = useRef('');
+  useEffect(() => {
+    if (!hearLeader) return;
+    if (!remoteMetro) {
+      syncedMetroKey.current = '';
+      if (metronome.running) metronome.stop();
+      return;
+    }
+    if (metronome.running && syncedMetroKey.current === remoteMetroKey) return;
+    syncedMetroKey.current = remoteMetroKey;
+    metronome.startAt(live.toLocalTime(remoteMetro.startedAt), remoteMetro.bpm, remoteMetro.beats);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the leader's metronome, not on every update
+  }, [hearLeader, remoteMetroKey, metronome.running, index]);
+  const toggleHearLeader = useCallback(() => {
+    if (hearLeader) { setHearLeader(false); syncedMetroKey.current = ''; metronome.stop(); return; }
+    metronome.unlock();
+    setHearLeader(true);
+  }, [hearLeader, metronome]);
 
   // A follower who moves on their own stops following until they tap Re-sync.
   const pauseIfSyncing = useCallback(() => { if (syncing) live.setFollowing(false); }, [syncing, live]);
@@ -316,7 +348,9 @@ export function SetlistPlayView({ setlistId, isLocal: _isLocal, initialIndex, na
       <PlaybackTopBar layout={layout} title={entry.title} position={layout === 'desktop' ? `${index + 1} of ${total}, ${setlist.name}` : `${index + 1} of ${total} \u00b7 Key ${keyDisplay || '?'}`}
         nav={nav} onExit={exit} toolbar={toolbar} more={more}
         bpm={entry.bpm} youtubeUrl={hideYt ? null : entry.youtube_url} onEdit={editSong}
-        metronome={entry.metronome_bpm != null || layout === 'desktop' ? <MetronomeControl m={metronome} /> : undefined} />
+        metronome={followerLive
+          ? <MetronomeControl m={metronome} follow={{ on: hearLeader, leaderPlaying: !!remoteMetro, onToggle: toggleHearLeader }} />
+          : entry.metronome_bpm != null || layout === 'desktop' ? <MetronomeControl m={metronome} /> : undefined} />
       {layout === 'desktop' && hasLive && <div className="live-desktop" data-no-swipe>{liveBar}{sectionBar}</div>}
 
 

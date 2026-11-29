@@ -32,6 +32,8 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
   const [bpm, setBpmState] = useState(() => clampBpm(songBpm || 80));
   const [running, setRunning] = useState(false);
   const [beat, setBeat] = useState(-1);
+  /** When beat 1 of the running metronome sounded (Date.now() ms), so a leader can share it. */
+  const [startedAt, setStartedAt] = useState<number | null>(null);
   const [settings, setSettings] = useState<Settings>(loadSettings);
 
   const ctxRef = useRef<AudioContext | null>(null);
@@ -71,17 +73,44 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
     visualTimers.current = [];
     setRunning(false);
     setBeat(-1);
+    setStartedAt(null);
   }, []);
 
-  const start = useCallback(() => {
+  /** Creates (or wakes) the audio output. Phones allow sound only after a tap, so call this from one. */
+  const unlock = useCallback(() => {
     const Ctx = audioContextClass();
-    if (!Ctx) return;
-    // Created on a tap, as phones require before they play sound.
+    if (!Ctx) return null;
     const ctx = ctxRef.current ?? new Ctx();
     ctxRef.current = ctx;
     void ctx.resume?.();
-    beatRef.current = 0;
-    nextTimeRef.current = ctx.currentTime + 0.06;
+    return ctx;
+  }, []);
+
+  /**
+   * Starts now, or in step with a metronome whose beat 1 sounded at `alignTo` (Date.now() ms), at
+   * `tempo`/`bars` when given (a live leader's) instead of the song's.
+   */
+  const begin = useCallback((alignTo?: number, tempo?: number, bars?: number) => {
+    const ctx = unlock();
+    if (!ctx) return;
+    if (timerRef.current !== undefined) window.clearInterval(timerRef.current);
+    visualTimers.current.forEach(t => window.clearTimeout(t));
+    visualTimers.current = [];
+    if (tempo) { bpmRef.current = clampBpm(tempo); setBpmState(bpmRef.current); }
+    if (bars && bars > 0) beatsRef.current = bars;
+    const beatLen = 60 / bpmRef.current;
+    if (alignTo === undefined) {
+      beatRef.current = 0;
+      nextTimeRef.current = ctx.currentTime + 0.06;
+      setStartedAt(Date.now() + 60);
+    } else {
+      // Seconds since the leader's beat 1; the next whole beat after a short margin is ours.
+      const elapsed = (Date.now() - alignTo) / 1000;
+      const n = Math.max(0, Math.ceil((elapsed + 0.05) / beatLen));
+      beatRef.current = n % beatsRef.current;
+      nextTimeRef.current = ctx.currentTime + (n * beatLen - elapsed);
+      setStartedAt(alignTo);
+    }
     const schedule = () => {
       while (nextTimeRef.current < ctx.currentTime + SCHEDULE_AHEAD_S) {
         const n = beatRef.current;
@@ -97,15 +126,19 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
     schedule();
     timerRef.current = window.setInterval(schedule, LOOKAHEAD_MS);
     setRunning(true);
-  }, [click]);
+  }, [click, unlock]);
 
+  const start = useCallback(() => begin(), [begin]);
+  const startAt = useCallback((alignTo: number, tempo: number, bars: number) => begin(alignTo, tempo, bars), [begin]);
   const toggle = useCallback(() => (running ? stop() : start()), [running, start, stop]);
   const update = useCallback((patch: Partial<Settings>) => setSettings(s => ({ ...s, ...patch })), []);
 
   // A new song brings its own tempo; stop so a wrong tempo never carries over.
   useEffect(() => {
     stop();
-    setBpmState(clampBpm(songBpm || 80));
+    bpmRef.current = clampBpm(songBpm || 80);
+    beatsRef.current = beats;
+    setBpmState(bpmRef.current);
   }, [songBpm, beats, stop]);
 
   useEffect(() => () => {
@@ -114,10 +147,10 @@ export function useMetronome(songBpm: number | null | undefined, beatsPerBar: nu
   }, [stop]);
 
   return {
-    bpm, running, beat, hasTempo: !!songBpm,
+    bpm, running, beat, startedAt, hasTempo: !!songBpm,
     beatsPerBar: beats, sound: settings.sound, volume: settings.volume,
     supported: !!audioContextClass(),
-    start, stop, toggle,
+    start, startAt, stop, toggle, unlock,
     setSound: (on: boolean) => update({ sound: on }),
     setVolume: (v: number) => update({ volume: v }),
   };
