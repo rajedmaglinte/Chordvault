@@ -79,3 +79,25 @@ it('reloads the invite list when refreshKey changes', async () => {
   rerender(<AdminInvites refreshKey={2} />);
   await waitFor(() => expect(screen.queryByText('OLDCODE')).not.toBeInTheDocument());
 });
+
+it('makes one code for a whole team, with an expiry, and shows who joined and an End button', async () => {
+  invites = [{ ...invite(5, 'TEAMCODE'), max_uses: 20, use_count: 2, expires_at: '2026-12-12 10:00:00', joined: 'ana, ben' } as ReturnType<typeof invite>];
+  render(<AdminInvites />);
+  expect(await screen.findByText('TEAMCODE')).toBeInTheDocument();
+  expect(screen.getByText(/2 of 20 joined/)).toBeInTheDocument();
+  expect(screen.getByText('Joined: ana, ben')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'End' })).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('People'), { target: { value: '20' } });
+  fireEvent.change(screen.getByLabelText('Expires'), { target: { value: '7' } });
+  fireEvent.click(screen.getByRole('button', { name: 'admin.generateInvite' }));
+  await waitFor(() => expect(api).toHaveBeenCalledWith('POST', '/api/admin/invites', expect.objectContaining({ role: 'user', max_uses: 20, expires_in_days: 7 })));
+  expect(await screen.findByText(/Up to 20 people can join with this code, for 7 days/)).toBeInTheDocument();
+});
+
+it('admin invites are for one person each', async () => {
+  render(<AdminInvites />);
+  await screen.findByText('OLDCODE');
+  fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'admin' } });
+  expect(screen.getByLabelText('People')).toBeDisabled();
+});

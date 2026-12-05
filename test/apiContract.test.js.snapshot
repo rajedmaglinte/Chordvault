@@ -6978,7 +6978,9 @@ exports[`API responses match the recorded contract 3`] = `
     "body": {
       "code": "<code>",
       "role": "user",
-      "church_id": 1
+      "church_id": 1,
+      "max_uses": 1,
+      "expires_in_days": null
     }
   },
   {
@@ -6993,8 +6995,13 @@ exports[`API responses match the recorded contract 3`] = `
         "role": "user",
         "church_id": 1,
         "church_name": "My Church",
+        "max_uses": 1,
+        "use_count": 0,
+        "expires_at": null,
+        "expired": 0,
         "created_by_username": "admin",
-        "used_by_username": null
+        "used_by_username": null,
+        "joined": null
       }
     ]
   },
@@ -7002,7 +7009,8 @@ exports[`API responses match the recorded contract 3`] = `
     "call": "DELETE /api/admin/invites/1 as admin",
     "status": 200,
     "body": {
-      "success": true
+      "success": true,
+      "result": "deleted"
     }
   },
   {

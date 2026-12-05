@@ -159,9 +159,18 @@ function createAdminRouter() {
     if (![ROLES.USER, ROLES.ADMIN, ROLES.CHURCH_OWNER].includes(role)) throw new AppError('Invalid role', 400);
     assertMayGiveRole(req, role);
     const churchId = targetChurch(req);
+    // How many people may join with this code (1 = one person), and for how many days (none = until used up).
+    const maxUses = req.body?.max_uses ?? 1;
+    if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 500) throw new AppError('People per code must be a whole number from 1 to 500', 400);
+    // A code shared in a group chat must not hand out admin rights: only member codes are reusable.
+    if (maxUses > 1 && role !== ROLES.USER) throw new AppError('Only member invites can be shared by several people', 400);
+    const expiresInDays = req.body?.expires_in_days ?? null;
+    if (expiresInDays !== null && (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 365)) {
+      throw new AppError('Expiry must be a whole number of days from 1 to 365', 400);
+    }
     const code = crypto.randomBytes(8).toString('hex');
-    Invite.create(code, req.user.id, churchId, role);
-    res.json({ code, role, church_id: churchId });
+    Invite.create(code, req.user.id, churchId, role, maxUses, expiresInDays);
+    res.json({ code, role, church_id: churchId, max_uses: maxUses, expires_in_days: expiresInDays });
   });
 
   router.get('/admin/invites', (req, res) => {
@@ -172,8 +181,10 @@ function createAdminRouter() {
     const id = requireId(req.params.id, 'Invalid invite ID');
     const invite = Invite.findById(id);
     if (invite && !isSiteOwner(req.user.role) && invite.church_id !== req.user.church_id) throw new AppError('Invite not found or already used', 404);
-    requireChanged(Invite.deleteUnused(id), 'Invite not found or already used');
-    res.json({ success: true });
+    // Nobody joined yet: remove it. Some joined: end it, keeping who joined on the list.
+    if (Invite.deleteUnused(id).changes) return res.json({ success: true, result: 'deleted' });
+    requireChanged(Invite.end(id), 'Invite not found or already used');
+    res.json({ success: true, result: 'ended' });
   });
 
   router.get('/admin/corrections', (req, res) => {

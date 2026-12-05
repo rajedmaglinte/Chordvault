@@ -63,6 +63,15 @@ export interface InviteCode {
   role?: string;
   church_id?: number | null;
   church_name?: string | null;
+  /** How many people may join with this code (1 = one person), and how many have. */
+  max_uses?: number;
+  use_count?: number;
+  /** When it stops working (UTC, from the database), or null. */
+  expires_at?: string | null;
+  /** 1 when it expired before it was used up. */
+  expired?: number;
+  /** Who joined with it, comma-separated. */
+  joined?: string | null;
 }
 
 export interface Church {
