@@ -7,7 +7,9 @@ including live leader sync, with no internet needed.
 
 1. Install **Node.js 24** (the `x64.msi` from https://nodejs.org/dist/latest-v24.x/).
    Not a newer version: nodejs.org's big "LTS" button may now give Node 26, which ChordVault's
-   database package may not support yet. If Node 26 is installed, uninstall it first (Settings > Apps).
+   database add-on may not support yet. If Node 26 is installed, uninstall it first (Settings > Apps).
+   No Python or build tools are needed: if the database add-on cannot be installed, ChordVault
+   uses the SQLite database built into Node.js instead.
 2. Double-click **`windows\Setup ChordVault.cmd`** (type "Windows Command Script"; not `ChordVault.ps1`,
    which only opens in Notepad). It needs the internet once, to download ChordVault's packages.
    - Creates `.env` with a random secret (so sign-ins survive restarts), installs packages if needed.

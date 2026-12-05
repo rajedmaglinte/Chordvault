@@ -95,7 +95,8 @@ function Test-Packages([string] $node) {
   if (-not (Test-Path (Join-Path $Root 'node_modules'))) { return $false }
   Push-Location $Root
   try {
-    & $node -e "require('dotenv'); require('express'); new (require('better-sqlite3'))(':memory:').close()" 2>$null | Out-Null
+    # The database opens with the better-sqlite3 add-on or, where that could not be built, Node's own SQLite.
+    & $node -e "require('dotenv'); require('express'); require('./lib/sqliteDriver').openDatabase(':memory:').close()" 2>$null | Out-Null
     return ($LASTEXITCODE -eq 0)
   } finally { Pop-Location }
 }

@@ -24,7 +24,6 @@
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^13.0.3",
     "chordsheetjs": "^18.0.0",
     "compression": "^1.8.1",
     "dotenv": "^18.0.10",
@@ -51,5 +50,8 @@
     "routes/**/*.js": "eslint",
     "frontend/src/**/*.{ts,tsx}": "cd frontend && npx eslint",
     "shared/**/*.mjs": "eslint"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^13.0.3"
   }
 }
