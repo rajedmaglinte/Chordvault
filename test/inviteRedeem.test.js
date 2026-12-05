@@ -72,3 +72,28 @@ test('a reusable code lets several people join, up to its limit, until it expire
   assert.equal((await make({ role: 'user', max_uses: 0 })).status, 400);
   assert.equal((await make({ role: 'user', expires_in_days: 0 })).status, 400);
 });
+
+test('team codes belong to one church: people join that church, and other churches cannot see or end them', async (t) => {
+  const { db } = require('./helpers/app');
+  const Church = require('../lib/models/church');
+  const jwt = require('jsonwebtoken');
+  const call = await serve(t, app => { app.use('/api/auth', createAuthRouter()); app.use('/api', createAdminRouter()); });
+  const json = async r => ({ status: r.status, body: await r.json() });
+  const grace = Church.create('Grace Church (invite test)').id;
+  const graceAdminId = db.prepare("INSERT INTO users (username, password_hash, role, church_id) VALUES ('grace-admin', 'x', 'admin', ?)").run(grace).lastInsertRowid;
+  const graceAdmin = { token: jwt.sign({ id: graceAdminId }, process.env.JWT_SECRET) };
+
+  // Grace's admin makes a team code; everyone who uses it joins Grace Church.
+  const { code } = (await json(await call('/api/admin/invites', { method: 'POST', token: graceAdmin.token, body: { role: 'user', max_uses: 10 } }))).body;
+  const joined = (await json(await call('/api/auth/redeem-invite', { method: 'POST', body: { code, username: 'grace-member', password: 'secret12' } }))).body;
+  assert.equal(joined.church_id, grace);
+
+  // Another church's admin does not see it and cannot end it, even by id.
+  const otherList = (await json(await call('/api/admin/invites', { token: admin.token }))).body;
+  assert.equal(otherList.some(i => i.code === code), false);
+  const id = db.prepare('SELECT id FROM invites WHERE code = ?').get(code).id;
+  assert.equal((await call(`/api/admin/invites/${id}`, { method: 'DELETE', token: admin.token })).status, 404);
+  // A Grace admin cannot make codes for another church either.
+  const mine = (await json(await call('/api/admin/invites', { method: 'POST', token: graceAdmin.token, body: { role: 'user', church_id: Church.defaultId() } }))).body;
+  assert.equal(db.prepare('SELECT church_id FROM invites WHERE code = ?').get(mine.code).church_id, grace);
+});
