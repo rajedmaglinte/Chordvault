@@ -72,6 +72,7 @@ test('an invite used between the check and the redemption returns 400', async t 
   const unused = Invite.findByCode(code);
   assert.equal((await request('/api/auth/redeem-invite', { method: 'POST', body: { code, username: 'race-first', password: 'secret1' } })).status, 200);
   t.mock.method(Invite, 'findByCode', () => unused);
+  t.mock.method(Invite, 'problemWith', () => null); // the check before saw it unused
   const response = await request('/api/auth/redeem-invite', { method: 'POST', body: { code, username: 'race-second', password: 'secret1' } });
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: 'Invalid or already used invite code' });

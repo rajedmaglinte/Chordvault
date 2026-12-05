@@ -73,10 +73,11 @@ function createAuthRouter() {
   router.post('/redeem-invite', blockInDemo, async (req, res) => {
     const { code, username, password, turnstile_token } = req.body;
     await assertTurnstile(turnstile_token);
-    const inviteCode = typeof code === 'string' ? code.trim() : '';
+    const inviteCode = Invite.normalizeCode(code);
     if (!inviteCode) throw new AppError('Invite code is required', 400);
+    const problem = Invite.problemWith(inviteCode);
+    if (problem) throw new AppError(problem, 400);
     assertValid(validateUserCredentials(username, password));
-    if (!Invite.findByCode(inviteCode)) throw new AppError(Invite.INVALID_INVITE, 400);
 
     res.json(sessionResponse(logJoined(await createAccount(username, password, (name, hash) => Invite.redeem(inviteCode, name, hash)), 'invite')));
   });

@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const policy = require('../lib/rateLimiter');
 process.env.NODE_ENV='production';
 test.after(()=>db.close());
-const BURST=30, SUSTAINED=180, REGISTRATION=20;
+const BURST=30, SUSTAINED=180, REGISTRATION=20, INVITES=100;
 
 async function fixture(t) {
   return serve(t,app=>{
@@ -41,10 +41,13 @@ for(const [path,method,limit,authenticated] of [
   assert.equal((await hit(request,'/api'+path,{method,token,ip:'192.0.2.99'})).status,200);
 });
 
-test('register and invite redemption share one counter across path variants',async t=>{
+test('register path variants share one counter; invite redemption has its own, larger one',async t=>{
   const request=await fixture(t);
-  const paths=['register','redeem-invite','REGISTER/','REDEEM-INVITE/','register?source=test'];
+  const paths=['register','REGISTER/','register?source=test'];
   for(let i=0;i<REGISTRATION;i++) assert.equal((await hit(request,'/api/auth/'+paths[i%paths.length],{method:'POST'})).status,200);
+  assert.equal((await hit(request,'/api/auth/register',{method:'POST'})).status,429);
+  // A worship team joining from the church Wi-Fi is not blocked by others signing up.
+  for(let i=0;i<INVITES;i++) assert.equal((await hit(request,'/api/auth/'+(i%2?'REDEEM-INVITE/':'redeem-invite'),{method:'POST'})).status,200);
   assert.equal((await hit(request,'/api/auth/redeem-invite',{method:'POST'})).status,429);
   assert.equal((await hit(request,'/api/auth/login',{method:'POST'})).status,200);
   assert.equal((await hit(request,'/api/write',{method:'POST'})).status,200);

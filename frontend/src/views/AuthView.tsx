@@ -95,7 +95,9 @@ export function AuthView({ navigate }: AuthViewProps) {
           </Tabs>
         )}
         {tab === 'invite' && (
-          <TextInput mb={14} label={<>{t('auth.inviteCode')}</>} type="text" ref={inviteRef} {...form.getInputProps('inviteCode')} placeholder={t('auth.inviteCodePlaceholder')} autoComplete="off" />
+          <TextInput mb={14} label={<>{t('auth.inviteCode')}</>} type="text" ref={inviteRef} {...form.getInputProps('inviteCode')} placeholder={t('auth.inviteCodePlaceholder')} autoComplete="off"
+            description="From your church admin. Each code works for one person."
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="text" />
         )}
         <TextInput mb={14} label={<>{t('auth.username')}</>} type="text" ref={userRef} id="auth-user" {...form.getInputProps('username')} placeholder={t('auth.usernamePlaceholder')} autoComplete="username" />
         <PasswordInput mb={14} label={<>{t('auth.password')}</>} {...form.getInputProps('password')} placeholder="••••••••" autoComplete={tab === 'login' ? 'current-password' : 'new-password'} />
