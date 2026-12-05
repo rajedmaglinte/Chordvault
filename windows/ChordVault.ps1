@@ -81,6 +81,25 @@ function Get-NodePath {
   return $null
 }
 
+# The Node.js major version ChordVault is built and tested on.
+$NodeMajor = 24
+$NodeDownload = 'https://nodejs.org/dist/latest-v24.x/'
+
+function Get-NodeMajor([string] $node) {
+  try { return [int]((& $node -p "process.versions.node.split('.')[0]") 2>$null) } catch { return 0 }
+}
+
+# True when the packages are really installed and work here (a folder alone is not enough: an
+# install that stopped halfway leaves one behind).
+function Test-Packages([string] $node) {
+  if (-not (Test-Path (Join-Path $Root 'node_modules'))) { return $false }
+  Push-Location $Root
+  try {
+    & $node -e "require('dotenv'); require('express'); new (require('better-sqlite3'))(':memory:').close()" 2>$null | Out-Null
+    return ($LASTEXITCODE -eq 0)
+  } finally { Pop-Location }
+}
+
 function Start-Server {
   $p = Get-PortFromEnv
   if (Test-Listening $p) {
@@ -89,8 +108,8 @@ function Start-Server {
   }
   $node = Get-NodePath
   if (-not $node) { Show-Message "Node.js was not found. Install Node.js 24 LTS from nodejs.org, then try again." 'Error'; exit 1 }
-  if (-not (Test-Path (Join-Path $Root 'node_modules'))) {
-    Show-Message "ChordVault's packages are not installed yet.`n`nRun 'Setup ChordVault' first (or 'npm ci --omit=dev' in the chordvault folder)." 'Error'; exit 1
+  if (-not (Test-Packages $node)) {
+    Show-Message "ChordVault's packages are not installed (or did not finish installing).`n`nDouble-click 'Setup ChordVault' in the windows folder first, with the internet on." 'Error'; exit 1
   }
   if (-not (Test-Path $EnvFile)) { New-EnvFile }
   New-Item -ItemType Directory -Force -Path $DataDir, $LogDir | Out-Null
@@ -164,16 +183,27 @@ function New-Shortcut([string] $Path, [string] $Arguments, [string] $Description
 function Invoke-Setup {
   $Quiet = $false
   $node = Get-NodePath
-  if (-not $node) { Show-Message "Install Node.js 24 LTS from nodejs.org first, then run Setup again." 'Error'; exit 1 }
+  if (-not $node) { Show-Message "Install Node.js $NodeMajor first (the 'x64.msi' from $NodeDownload), then run Setup again." 'Error'; exit 1 }
 
   if (-not (Test-Path $EnvFile)) { New-EnvFile; $envNote = 'Created .env with a new secret.' }
   else { $envNote = 'Kept your existing .env (sign-ins stay valid).' }
   New-Item -ItemType Directory -Force -Path $DataDir, $LogDir | Out-Null
 
-  if (-not (Test-Path (Join-Path $Root 'node_modules'))) {
+  $major = Get-NodeMajor $node
+  if (-not (Test-Packages $node)) {
+    # Start clean: a half-finished install is removed before installing again.
+    $modules = Join-Path $Root 'node_modules'
+    if (Test-Path $modules) { Remove-Item -Recurse -Force $modules -ErrorAction SilentlyContinue }
     $npm = Join-Path (Split-Path $node) 'npm.cmd'
     $p = Start-Process -FilePath $npm -ArgumentList 'ci', '--omit=dev', '--no-audit', '--no-fund' -WorkingDirectory $Root -Wait -PassThru -NoNewWindow
-    if ($p.ExitCode -ne 0) { Show-Message 'Installing packages failed (npm ci). Check the internet connection and run Setup again.' 'Error'; exit 1 }
+    if ($p.ExitCode -ne 0 -or -not (Test-Packages $node)) {
+      if ($major -ne $NodeMajor) {
+        Show-Message "Installing ChordVault's packages failed.`n`nThis PC has Node.js $major, but ChordVault needs Node.js $NodeMajor.`n`n1. Settings > Apps: uninstall Node.js.`n2. Install the Node.js $NodeMajor 'x64.msi' from:`n   $NodeDownload`n3. Run Setup ChordVault again." 'Error'
+      } else {
+        Show-Message 'Installing packages failed (npm ci). Check the internet connection and run Setup again.' 'Error'
+      }
+      exit 1
+    }
   }
 
   $desktop = [Environment]::GetFolderPath('Desktop')
