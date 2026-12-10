@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /*
  * A worship pad: a soft, sustained chord on the song's key that the band plays over. It plays a
- * recording ("Angelic Pad Loop" by PhonZz, Freesound, Creative Commons 0): a 19-second seamless
+ * recording ("Angelic Pad Loop" by PhonZz, Freesound, Creative Commons 0): a 14-second seamless
  * loop of an F# major pad, shifted to each song's key (at most 6 semitones up or down). Minor keys
  * use their relative major (B minor plays the D pad), as worship pads usually do.
  *

@@ -48,7 +48,7 @@
     "*.js": "eslint",
     "lib/**/*.js": "eslint",
     "routes/**/*.js": "eslint",
-    "frontend/src/**/*.{ts,tsx}": "cd frontend && npx eslint",
+    "frontend/src/**/*.{ts,tsx}": "sh -c 'cd frontend && npx eslint \"$@\"' --",
     "shared/**/*.mjs": "eslint"
   },
   "optionalDependencies": {
