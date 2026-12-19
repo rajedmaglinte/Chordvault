@@ -16,6 +16,11 @@ const PARSERS = [
 
 const DIRECTIVE_RE = /^\{([a-z_]+):\s*([^}]*)\}$/i;
 const DIRECTIVE_LINE_RE = /^\{[a-z_]+:.*\}$/i;
+/** Directives that start, end or annotate a part of the song ({start_of_verse: Verse 1}, {soc},
+ *  {comment: ...}), as opposed to header details such as title, key or tempo. */
+const SECTION_DIRECTIVE_NAME_RE = /^(?:start_of_\w+|end_of_\w+|so[cvbtg]|eo[cvbtg]|chorus|c|ci|cb|comment|comment_italic|comment_box|highlight)$/i;
+const directiveName = (line: string) => line.trim().match(/^\{([a-z_]+)/i)?.[1] ?? '';
+const isSectionDirective = (line: string) => SECTION_DIRECTIVE_NAME_RE.test(directiveName(line));
 const DIRECTIVE_ORDER = ['title', 'artist', 'key', 'tempo', 'capo', 'x_youtube', 'x_tags', 'x_language'];
 
 const SECTION_NAMES = 'Verse|Chorus|Bridge|Intro|Outro|Interlude|Pre[- ]?Chorus|Ending|Tag|Coda|Break|Solo|Instrumental|Refrain';
@@ -128,7 +133,9 @@ export function toChordPro(content: string): string {
   const directiveLines: string[] = [];
   let bodyStart = 0;
   for (let i = 0; i < lines.length; i++) {
-    if (DIRECTIVE_LINE_RE.test(lines[i].trim())) {
+    // The header is the song's details (title, key, tempo...); it ends at the first section line,
+    // such as {start_of_verse: Intro}, which belongs to the body.
+    if (DIRECTIVE_LINE_RE.test(lines[i].trim()) && !isSectionDirective(lines[i])) {
       directiveLines.push(lines[i]);
       bodyStart = i + 1;
     } else if (lines[i].trim() === '') {
@@ -144,10 +151,11 @@ export function toChordPro(content: string): string {
     let result = new ChordSheetJS.ChordProFormatter({ normalizeChords: false } as Record<string, unknown>).format(song);
     // Remove any directives the formatter produced that we already have in directiveLines
     if (directiveLines.length > 0) {
+      // Only header details are de-duplicated: section lines repeat on purpose (Verse 1, Verse 2...).
       const existingNames = new Set(directiveLines.map(l => {
         const m = l.match(DIRECTIVE_RE);
         return m ? m[1].toLowerCase() : '';
-      }).filter(Boolean));
+      }).filter(name => name && !SECTION_DIRECTIVE_NAME_RE.test(name)));
       const resultLines = result.split('\n');
       const filtered = resultLines.filter(l => {
         const m = l.match(DIRECTIVE_RE);

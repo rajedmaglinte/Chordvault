@@ -1,4 +1,5 @@
 import { extractDirective, updateDirective, toChordPro, ensureKeyDirective, detectFormat, getSongKey, songHasKey } from '../chords';
+import { prepareSongForSave } from '../songSubmit';
 
 // ─── extractDirective ───────────────────────────────────────────────
 
@@ -450,5 +451,38 @@ describe('comment directives (ChordSheetJS 18 sends them as tags)', () => {
 
   it('keeps other comments as comment text', () => {
     expect(renderChordPro('{key: G}\n{comment: Play softly}\n[G]Grace')).toContain('<div class="comment">Play softly</div>');
+  });
+});
+
+describe('saving keeps every section when the song starts with one right after its details', () => {
+  // The shape of a real report: header lines, then {start_of_verse: Intro} straight away, the
+  // chorus, then three verses. Every later {start_of_verse: ...} used to be dropped on save.
+  const song = [
+    '{title: Test Song}', '{artist: Someone}', '{key: G}', '{tempo: 73}', '{x_language: en}', '',
+    '{start_of_verse: Intro}', '[C] / / [G] / /', '{end_of_verse}', '',
+    '{start_of_chorus: Chorus}', 'Sing [C]la la [G]la', '{end_of_chorus}', '',
+    '{start_of_verse: Verse 1}', 'The [C]first [G]line', '{end_of_verse}', '',
+    '{start_of_verse: Verse 2}', 'The [C]second [G]line', '{end_of_verse}', '',
+    '{start_of_verse: Verse 3}', 'The [C]third [G]line', '{end_of_verse}',
+  ].join('\n');
+
+  it('toChordPro keeps all section starts and ends, and the details once each', () => {
+    const out = toChordPro(song);
+    for (const label of ['Intro', 'Verse 1', 'Verse 2', 'Verse 3']) expect(out).toContain(`{start_of_verse: ${label}}`);
+    expect(out).toContain('{start_of_chorus: Chorus}');
+    expect(out.match(/\{end_of_verse\}/g)).toHaveLength(4);
+    for (const d of ['title', 'artist', 'key', 'tempo', 'x_language']) expect(out.match(new RegExp(`\\{${d}:`, 'g'))).toHaveLength(1);
+  });
+
+  it('the editor save step keeps them too', () => {
+    const prepared = prepareSongForSave(song) as { content: string };
+    expect(prepared.content).toContain('{start_of_verse: Verse 3}');
+    expect(prepared.content.match(/\{start_of_verse:/g)).toHaveLength(4);
+  });
+
+  it('{soc} and comment lines after the details are kept, not taken as details', () => {
+    const out = toChordPro(['{title: T}', '{x_language: en}', '{comment: Capo 2}', '{soc}', '[G]Hey', '{eoc}', '{comment: Capo 2}', '{soc}', '[G]Hey', '{eoc}'].join('\n'));
+    expect(out.match(/\{comment: Capo 2\}/g)).toHaveLength(2);
+    expect(out.match(/\{(?:soc|start_of_chorus)/g)?.length ?? 0).toBe(2);
   });
 });
